@@ -186,7 +186,10 @@ There is no ALB, no NAT gateway, and no provisioned capacity, so idle cost is a 
   - *It hands out the path, seat and credential only once every seat in the open game is taken and the match is `READY` or `IN_PROGRESS`. Otherwise it returns just the status.*
   - *Seats go to players in sorted order of user ID, so nothing extra is stored.*
   - *The open-games routes now use the real login (the session cookie) instead of hard-coded user IDs.*
-- **T13.** Lobby cancel path: `StopTask` and set `CANCELLED`.
+- **T13.** Lobby cancel path: `StopTask` and set `CANCELLED`. *Built: deleting an open game (`DELETE /open-games/{id}`) cancels its match, in `cancel_match` in [game_launcher.py](../lambdas/siteAPI/src/game_launcher.py).*
+  - *`CANCELLED` is written first, and only if the match is `CREATED`, `LAUNCHING` or `READY`. Then `StopTask`. The server's stop handler finds the match already over and keeps that ending.*
+  - *A game being played (`IN_PROGRESS`) can't be deleted: the request returns 400 and nothing changes. A match that's already over is left alone, and the open game is still deleted.*
+  - *If `StopTask` fails, the request still succeeds: the server ends itself when its waiting room times out.*
 - **T14.** Reaper Lambda on an EventBridge schedule: stops overdue tasks, and marks matches whose task has stopped `ABORTED`.
 
 ### Phase 4 — Client

@@ -3,7 +3,7 @@ import json
 from db import get_connection, extract_from_type_dict, extract_from_type_list, DDB_dict_to_json, json_to_DDB_dict
 from http_utils import authenticate_request, parse_json_body, BadRequest, Unauthorized
 from util import create_id
-from game_launcher import create_match, get_match
+from game_launcher import cancel_match, create_match, get_match
 
 OPEN_GAMES_TABLE_NAME = "mooseboardgames-open_games-dev"
 
@@ -73,15 +73,25 @@ def delete_open_game(event: dict, path_params: dict) -> dict:
     dynamodb = get_connection()
     user_id = authenticate_request(event)
     target_game = path_params["open_game_id"]
-    try:
-        response = dynamodb.delete_item(
-            TableName=OPEN_GAMES_TABLE_NAME,
-            Key={"open_game_id": {"S": target_game}},
-            ConditionExpression="owner_user_id = :uid",
-            ExpressionAttributeValues={":uid": {"S": user_id}},
-        )
-    except dynamodb.exceptions.ConditionalCheckFailedException:
+    response = dynamodb.get_item(
+        TableName=OPEN_GAMES_TABLE_NAME,
+        Key={"open_game_id": {"S": target_game}},
+        ProjectionExpression="owner_user_id",
+    )
+    item = response.get("Item")
+    if item is None:
+        raise BadRequest(f"There is no open game with id {target_game}.")
+    if DDB_dict_to_json(item)["owner_user_id"] != user_id:
         raise Unauthorized("You are not the owner of that game.")
+
+    # The match ID is the open game's ID. Cancelling also stops its server.
+    if not cancel_match(target_game):
+        raise BadRequest("That game has already started.")
+
+    dynamodb.delete_item(
+        TableName=OPEN_GAMES_TABLE_NAME,
+        Key={"open_game_id": {"S": target_game}},
+    )
     return _ok({"message": f"deleted game {target_game}"})
 
 

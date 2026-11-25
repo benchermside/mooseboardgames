@@ -74,12 +74,19 @@ def test_create_open_game(dynamodb):
 class FakeECS:
     """Stands in for the boto3 ECS client, recording run_task calls."""
 
-    def __init__(self, response=None, error=None, on_run=None):
+    def __init__(self, response=None, error=None, on_run=None, stop_error=None):
         self.calls = []
+        self.stopped = []
+        self.stop_error = stop_error
         self.response = response or {"tasks": [{"taskArn": "arn:task/1"}], "failures": []}
         self.error = error
         # Called with run_task's arguments, to act out what happens meanwhile.
         self.on_run = on_run
+
+    def stop_task(self, **kwargs):
+        self.stopped.append(kwargs)
+        if self.stop_error:
+            raise self.stop_error
 
     def run_task(self, **kwargs):
         self.calls.append(kwargs)
@@ -248,15 +255,23 @@ def test_the_creator_is_the_owner_and_first_player(dynamodb):
 
 # --- Getting the connection to the match (T12) ---
 
-def _put_match(dynamodb, match_id: str, status: str, num_players: int = 2) -> None:
-    dynamodb.put_item(
-        TableName=MATCHES_TABLE_NAME,
-        Item={
-            "match_id": {"S": match_id},
-            "status": {"S": status},
-            "credentials": {"M": {str(seat): {"S": f"cred{seat}"} for seat in range(num_players)}},
-        },
-    )
+def _put_match(dynamodb, match_id: str, status: str, num_players: int = 2, task_arn: str | None = None) -> None:
+    item = {
+        "match_id": {"S": match_id},
+        "status": {"S": status},
+        "credentials": {"M": {str(seat): {"S": f"cred{seat}"} for seat in range(num_players)}},
+    }
+    if task_arn:
+        item["task_arn"] = {"S": task_arn}
+    dynamodb.put_item(TableName=MATCHES_TABLE_NAME, Item=item)
+
+
+def _status(dynamodb, match_id: str) -> str:
+    return _match(dynamodb, match_id)["status"]["S"]
+
+
+def _open_game_exists(dynamodb, game_id: str) -> bool:
+    return "Item" in dynamodb.get_item(TableName=OPEN_GAMES_TABLE_NAME, Key={"open_game_id": {"S": game_id}})
 
 
 def _connection(game_id: str, user: str) -> dict:
@@ -298,3 +313,73 @@ def test_only_players_in_the_game_get_a_connection(dynamodb):
     _put_match(dynamodb, "og_1", "READY")
     result = lambda_handler(_event("GET", "/open-games/og_1/match", user="u_3"), None)
     assert result["statusCode"] == 400
+
+
+# --- Deleting an open game cancels its match (T13) ---
+
+def _delete(game_id: str, user: str = OWNER) -> dict:
+    return lambda_handler(_event("DELETE", f"/open-games/{game_id}", user=user), None)
+
+
+@pytest.mark.parametrize("status", ["CREATED", "LAUNCHING", "READY"])
+def test_deleting_an_open_game_cancels_its_match_and_stops_the_server(dynamodb, launching, status):
+    ecs = launching(FakeECS())
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", status, task_arn="arn:task/9")
+
+    assert _delete("og_1")["statusCode"] == 200
+    assert not _open_game_exists(dynamodb, "og_1")
+    assert _status(dynamodb, "og_1") == "CANCELLED"
+    assert ecs.stopped == [{"cluster": "games", "task": "arn:task/9", "reason": "Open game deleted by its owner"}]
+
+
+def test_without_launch_settings_deleting_just_cancels(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", "CREATED")
+    assert _delete("og_1")["statusCode"] == 200
+    assert _status(dynamodb, "og_1") == "CANCELLED"
+
+
+def test_a_failed_stop_still_cancels(dynamodb, launching):
+    launching(FakeECS(stop_error=RuntimeError("ECS is down")))
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", "READY", task_arn="arn:task/9")
+    assert _delete("og_1")["statusCode"] == 200
+    assert _status(dynamodb, "og_1") == "CANCELLED"
+
+
+def test_a_game_being_played_cannot_be_deleted(dynamodb, launching):
+    ecs = launching(FakeECS())
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])
+    _put_match(dynamodb, "og_1", "IN_PROGRESS", task_arn="arn:task/9")
+
+    assert _delete("og_1")["statusCode"] == 400
+    assert _open_game_exists(dynamodb, "og_1")
+    assert _status(dynamodb, "og_1") == "IN_PROGRESS"
+    assert ecs.stopped == []
+
+
+@pytest.mark.parametrize("status", ["ENDED", "CANCELLED", "ABORTED"])
+def test_deleting_after_the_match_is_over_leaves_the_match_alone(dynamodb, launching, status):
+    ecs = launching(FakeECS())
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", status, task_arn="arn:task/9")
+
+    assert _delete("og_1")["statusCode"] == 200
+    assert not _open_game_exists(dynamodb, "og_1")
+    assert _status(dynamodb, "og_1") == status
+    assert ecs.stopped == []
+
+
+def test_only_the_owner_can_cancel(dynamodb, launching):
+    ecs = launching(FakeECS())
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])
+    _put_match(dynamodb, "og_1", "READY", task_arn="arn:task/9")
+
+    assert _delete("og_1", user="u_2")["statusCode"] == 401
+    assert _status(dynamodb, "og_1") == "READY"
+    assert ecs.stopped == []
+
+
+def test_deleting_a_missing_open_game_is_a_bad_request(dynamodb):
+    assert _delete("og_nope")["statusCode"] == 400

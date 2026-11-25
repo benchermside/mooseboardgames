@@ -31,11 +31,15 @@ create open game
 deleate open game
     PATH: /open-games/{open_game_id}
     VERB: DELETE
-    DESCRIPTION: deleates an open game that you started
+    DESCRIPTION: deleates an open game that you started. Also cancels its match
+        and stops its game server (src/game_launcher.py). A game that is
+        being played can't be deleted.
     INPUT:
         session cookie (header) [must be logged in]
         open_game_id (path)
     OUTPUT:
+        401 if you aren't the game's owner
+        400 if the game is being played (nothing is changed)
 
 
 join open game

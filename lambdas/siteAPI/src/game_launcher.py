@@ -105,6 +105,49 @@ def create_match(match_id: str, game_name: str, num_players: int) -> bool:
     return True
 
 
+def cancel_match(match_id: str) -> bool:
+    """Cancel a match that hasn't started (design T13): set CANCELLED, then
+    stop its game server.
+
+    Returns False, changing nothing, if the game is already being played.
+    Returns True if it was cancelled, or there's nothing to cancel (the match
+    is already over, or there's no match record).
+    """
+    dynamodb = get_connection()
+    try:
+        response = dynamodb.update_item(
+            TableName=MATCHES_TABLE_NAME,
+            Key={"match_id": {"S": match_id}},
+            UpdateExpression="SET #status = :cancelled, updated_at = :now",
+            ConditionExpression="#status IN (:created, :launching, :ready)",
+            ExpressionAttributeNames={"#status": "status"},
+            ExpressionAttributeValues={
+                ":cancelled": {"S": "CANCELLED"},
+                ":now": {"S": _now()},
+                ":created": {"S": "CREATED"},
+                ":launching": {"S": "LAUNCHING"},
+                ":ready": {"S": "READY"},
+            },
+            ReturnValues="ALL_NEW",
+        )
+    except dynamodb.exceptions.ConditionalCheckFailedException:
+        match = get_match(match_id)
+        return match is None or match["status"]["S"] != "IN_PROGRESS"
+
+    # CANCELLED is recorded first, so when the server gets the stop signal it
+    # finds the match already over and leaves it that way.
+    task_arn = response["Attributes"].get("task_arn", {}).get("S")
+    config = launch_config()
+    if task_arn and config:
+        try:
+            get_ecs().stop_task(cluster=config["cluster"], task=task_arn, reason="Open game deleted by its owner")
+        except Exception as exc:
+            # Not worth failing the request: the server ends itself when its
+            # waiting room times out, and the reaper catches anything left.
+            print(f"Couldn't stop the game server for {match_id}: {exc}")
+    return True
+
+
 def _run_task(config: dict, match_id: str) -> str:
     """Start the game server task for the match and return its ARN."""
     response = get_ecs().run_task(
