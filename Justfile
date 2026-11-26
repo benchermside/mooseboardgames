@@ -16,7 +16,7 @@ dev:
 down:
     {{compose}} down
 
-# Put the local DynamoDB tables back to just the sample data
+# Put the local DynamoDB tables back to just the sample data (one user, no games)
 db-reset:
     {{compose}} run --rm db-init python local_db.py --reset
 
@@ -27,6 +27,7 @@ play game:
 # Run all tests
 test:
     cd {{site_api}}; uv run pytest tests/ -v
+    uv run --project {{site_api}} pytest lambdas/reaper -v -p no:cacheprovider
     npm test -w game-server
 
 # Package src/ + dependencies into deployment.zip for Lambda upload

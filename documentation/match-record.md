@@ -14,8 +14,9 @@ The lobby creates the record when a player creates an open game, so the game ser
 | `num_players` | number | lobby | container | Number of seats |
 | `setup_data` | map, optional | lobby | container | Passed to the game's `setup` as boardgame.io `setupData` (game options) |
 | `credentials` | map of string | lobby | container | One boardgame.io credential per seat: `{"0": "...", "1": "..."}`, seats `0` to `num_players - 1`. Random, and useless once the match ends |
-| `task_arn` | string | lobby | lobby (cancel) | The Fargate task hosting the match |
+| `task_arn` | string | lobby | lobby (cancel), reaper | The Fargate task hosting the match |
 | `launch_error` | string | lobby | people debugging | Why the task couldn't be started, when the lobby sets `ABORTED` |
+| `abort_reason` | string | reaper | people debugging | Why the reaper set `ABORTED`: the server stopped without recording an ending, or was never launched |
 | `listening` | boolean | container, with `READY` | people debugging | The server has started and loaded the match |
 | `expires_at` | ISO 8601 string | container, with `listening` | reaper | End of the game's maximum lifetime (per game, in [games.js](../game-server/src/games.js)), counted from when the task started. The container ends the match itself then; the reaper stops the task if it's still running after this |
 | `origin_host` | string | container, with `READY`; cleared by the reaper | router | The task's public DNS name, where CloudFront sends connections. Not set when running locally. The reaper clears it if the task crashed |

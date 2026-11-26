@@ -190,7 +190,10 @@ There is no ALB, no NAT gateway, and no provisioned capacity, so idle cost is a 
   - *`CANCELLED` is written first, and only if the match is `CREATED`, `LAUNCHING` or `READY`. Then `StopTask`. The server's stop handler finds the match already over and keeps that ending.*
   - *A game being played (`IN_PROGRESS`) can't be deleted: the request returns 400 and nothing changes. A match that's already over is left alone, and the open game is still deleted.*
   - *If `StopTask` fails, the request still succeeds: the server ends itself when its waiting room times out.*
-- **T14.** Reaper Lambda on an EventBridge schedule: stops overdue tasks, and marks matches whose task has stopped `ABORTED`.
+- **T14.** Reaper Lambda on an EventBridge schedule: stops overdue tasks, and marks matches whose task has stopped `ABORTED`. *Built: [lambdas/reaper/lambda_function.py](../lambdas/reaper/lambda_function.py), run every 15 minutes by [reaper.tf](../infra/modules/game_host/reaper.tf).*
+  - *It stops a task when its match is over (more than 5 minutes ago, so the game-over grace period isn't cut short), past `expires_at`, has no `expires_at` an hour after the task started, or has no match record.*
+  - *It marks a match `ABORTED` (with `abort_reason`, and clears `origin_host`) when the match isn't over but its task isn't running, or it's been `CREATED` for an hour with no task.*
+  - *It leaves alone any match changed in the last 5 minutes, so it never races a server or the lobby. A task it stops in one run has its match checked only in the next, giving the server time to record its own ending.*
 
 ### Phase 4 — Client
 

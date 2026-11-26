@@ -35,10 +35,11 @@ Use `localhost`, not `127.0.0.1`, in the browser, so that cookies reach the API.
 
 The first time the tables are created (and after `just db-reset`), they get:
 
-- user `u_123456789`, the user the routes currently hard-code.
+- user `u_123456789`, username `tom`, password `pass`.
 - a non-expiring login session `s_localdev` for that user. Set it in the browser
-  console with `document.cookie = "cookie_id=s_localdev"`.
-- one open Connect 4 game, `og_sample`.
+  console with `document.cookie = "session=s_localdev"`.
+
+There are no open games; create one from the lobby.
 
 The functions in `html/callAPI.js` can be tried from the browser console on
 http://localhost:8080, for example `await getOpenGames()`.

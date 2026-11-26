@@ -3,10 +3,9 @@
 Usage: python local_db.py [--reset]
 
 Creates any of the site's tables that don't exist yet. A table that gets
-created is filled with sample data, so the site is usable before signup and
-login exist. Tables that already exist are left alone, so local data survives
-restarts. --reset drops every table first, putting everything back to the
-sample data.
+created is filled with sample data: a user you can log in as. Tables that
+already exist are left alone, so local data survives restarts. --reset drops
+every table first, putting everything back to the sample data.
 
 Reads DYNAMODB_ENDPOINT_URL (and the usual AWS_* variables) from the
 environment; local/compose.yaml sets them.
@@ -27,7 +26,7 @@ TABLES = {
     "mooseboardgames-matches-dev": "match_id",
 }
 
-# The routes currently hard-code this user until authentication is wired up.
+# A user to log in as: username "tom", password "pass".
 SAMPLE_USER_ID = "u_123456789"
 
 SAMPLE_DATA = {
@@ -50,19 +49,10 @@ SAMPLE_DATA = {
     ],
     "mooseboardgames-session-dev": [
         # No expire_time, so it never expires. Use it in a browser with
-        # document.cookie = "cookie_id=s_localdev"
+        # document.cookie = "session=s_localdev"
         {
             "session_id": {"S": "s_localdev"},
             "user_id": {"S": SAMPLE_USER_ID},
-        },
-    ],
-    "mooseboardgames-open_games-dev": [
-        {
-            "open_game_id": {"S": "og_sample"},
-            "game_name": {"S": "CONNECT_4"},
-            "settings": {"S": '{"playerCount": 2}'},
-            "joined_users": {"SS": [SAMPLE_USER_ID]},
-            "owner_user_id": {"S": SAMPLE_USER_ID},
         },
     ],
 }

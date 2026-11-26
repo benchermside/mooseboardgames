@@ -137,6 +137,20 @@ log out
 
 ==== Lambdas that are not part of the site API ====
 
+reaper
+    NAME: mooseboardgames-reaper-dev
+    CODE: lambdas/reaper/lambda_function.py   (deployed by infra/modules/game_host/reaper.tf)
+    TRIGGER: EventBridge schedule, every 15 minutes
+    DESCRIPTION: cleans up after game servers (design T14).
+        Stops game-server tasks whose match is over, past its maximum lifetime,
+        never started serving within an hour, or has no match record.
+        Marks matches ABORTED whose game server stopped without recording an
+        ending (a crash), and clears their origin_host.
+    INPUT:
+        none (reads the ECS cluster and the matches table)
+    OUTPUT:
+        what it stopped and aborted, in its log
+
 route match connection
     NAME: mooseboardgames-router-dev (Lambda@Edge)
     CODE: lambdas/router/index.mjs   (deployed by infra/modules/game_host/router.tf)
