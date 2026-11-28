@@ -8,7 +8,7 @@ export const StarveTheFox = {
     setup: () => ({
         board: buildStartingBoard(), // maps spaceId to "F", "S", or "."
         currentMoveStart: null, // null OR the spaceId where the lifted piece started
-        prevProgressTurn: 0, // number of the last turn in which a sheep made progress
+        prevProgressTurn: 0, // number of the last turn in which the game made progress
     }),
 
     moves: {
@@ -37,12 +37,17 @@ export const StarveTheFox = {
                 G.board[spaceId] = pieceCode(playerID);
                 if (allowedMove.jumped !== null) {
                     G.board[allowedMove.jumped] = ".";
+                    G.prevProgressTurn = ctx.turn; // jumping a sheep is progress
                 }
                 if (allowedMove.progress) {
-                    G.prevProgressTurn = ctx.turn;
+                    G.prevProgressTurn = ctx.turn; // moving a sheep forward is progress
                 }
                 G.currentMoveStart = null;
-                trappedFoxesDie(G);
+                const foxesToDie = trappedFoxes(G);
+                foxesToDie.forEach(spaceId => {
+                    G.board[spaceId] = ".";
+                    G.prevProgressTurn = ctx.turn; // surrounding a fox is progress
+                });
                 events.endTurn();
             }
         },
@@ -268,11 +273,11 @@ function buildAllJumps() {
 const allJumps = buildAllJumps();
 
 /**
- * When called, this checks whether each fox can move. If any fox cannot
- * move, that fox is eliminated from the board.
+ * When called, this returns a list of the spaceIds that contain Foxes that
+ * cannot move.
  */
-function trappedFoxesDie(G) {
-    let foxesToDie = [];
+function trappedFoxes(G) {
+    let result = [];
     allSpaces.forEach(spaceId1 => {
         if (G.board[spaceId1] === "F") {
             let foxCanMove = false; // until we find one
@@ -286,7 +291,5 @@ function trappedFoxesDie(G) {
             }
         }
     });
-    foxesToDie.forEach(spaceId => {
-        G.board[spaceId] = ".";
-    });
+    return result;
 }
