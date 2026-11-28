@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <clipPath id="fox-head">
+      <path d="M50,19.5 C75,19.5 91,33.5 93.5,55.5 C89.5,63 78,71.5 70,80.5 C65,88 58.5,94 50,94 C41.5,94 35,88 30,80.5 C22,71.5 10.5,63 6.5,55.5 C9,33.5 25,19.5 50,19.5 Z"/>
+    </clipPath>
+    <clipPath id="fox-ear-left">
+      <path d="M18,43 C10.5,32 10.5,19.5 18,12 C27.5,13.5 36.5,22 40,33.5 Z"/>
+    </clipPath>
+    <clipPath id="fox-ear-right">
+      <path d="M82,43 C89.5,32 89.5,19.5 82,12 C72.5,13.5 63.5,22 60,33.5 Z"/>
+    </clipPath>
+  </defs>
+  <g stroke="#2b2522" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <!-- ears (outer) -->
+    <path fill="#e07a26" d="M13,50.5 C3,35.5 4,14.5 16.5,6 C30,7 42.5,19.5 46.5,35.5 Z"/>
+    <path fill="#e07a26" d="M87,50.5 C97,35.5 96,14.5 83.5,6 C70,7 57.5,19.5 53.5,35.5 Z"/>
+  </g>
+  <!-- ears (inner): shadow on the outer side, grey on the inner side -->
+  <path fill="#4a4440" d="M18,43 C10.5,32 10.5,19.5 18,12 C27.5,13.5 36.5,22 40,33.5 Z"/>
+  <path fill="#4a4440" d="M82,43 C89.5,32 89.5,19.5 82,12 C72.5,13.5 63.5,22 60,33.5 Z"/>
+  <g clip-path="url(#fox-ear-left)">
+    <path fill="#dedad4" d="M18,12 C19,21 21.5,28.5 26.5,38 L62.5,38 L62.5,0 Z"/>
+  </g>
+  <g clip-path="url(#fox-ear-right)">
+    <path fill="#dedad4" d="M82,12 C81,21 78.5,28.5 73.5,38 L37.5,38 L37.5,0 Z"/>
+  </g>
+  <!-- head: grey lower face with orange upper face -->
+  <g clip-path="url(#fox-head)">
+    <rect x="0" y="0" width="100" height="100" fill="#dedad4"/>
+    <path fill="#e07a26" stroke="#2b2522" stroke-width="2" stroke-linejoin="round"
+          d="M0,0 L0,66.5 C10.5,62 22.5,64.5 31.5,68 C39,73 44,79 50,85.5 C56,79 61,73 68.5,68 C77.5,64.5 89.5,62 100,66.5 L100,0 Z"/>
+  </g>
+  <path fill="none" stroke="#2b2522" stroke-width="3" stroke-linejoin="round"
+        d="M50,19.5 C75,19.5 91,33.5 93.5,55.5 C89.5,63 78,71.5 70,80.5 C65,88 58.5,94 50,94 C41.5,94 35,88 30,80.5 C22,71.5 10.5,63 6.5,55.5 C9,33.5 25,19.5 50,19.5 Z"/>
+  <!-- eyes: symmetric football shapes, tilted so inner ends are slightly lower -->
+  <g transform="translate(34 57) rotate(10)">
+    <path fill="#1a1614" d="M-10.5,0 Q0,-12 10.5,0 Q0,12 -10.5,0 Z"/>
+    <circle r="4.2" fill="#eec48e"/>
+    <circle r="1.9" fill="#1a1614"/>
+  </g>
+  <g transform="translate(66 57) rotate(-10)">
+    <path fill="#1a1614" d="M-10.5,0 Q0,-12 10.5,0 Q0,12 -10.5,0 Z"/>
+    <circle r="4.2" fill="#eec48e"/>
+    <circle r="1.9" fill="#1a1614"/>
+  </g>
+  <!-- whiskers -->
+  <g fill="none" stroke="#2b2522" stroke-width="0.6" stroke-linecap="round">
+    <path d="M41,82 Q31,78.5 20,78"/>
+    <path d="M41,84.5 Q30,84 19,85.5"/>
+    <path d="M41.5,87 Q31,89 21,93"/>
+    <path d="M59,82 Q69,78.5 80,78"/>
+    <path d="M59,84.5 Q70,84 81,85.5"/>
+    <path d="M58.5,87 Q69,89 79,93"/>
+  </g>
+  <!-- nose -->
+  <path fill="#1a1614" d="M43,79 Q50,76 57,79 Q56,84.5 50,86.5 Q44,84.5 43,79 Z"/>
+  <!-- mouth (subtle) -->
+  <path fill="none" stroke="#8f8882" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
+        d="M47,89 L53,89"/>
+</svg>
