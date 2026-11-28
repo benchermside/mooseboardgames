@@ -28,15 +28,6 @@ svg.board {
         stroke-width: 0.05;
     }
 
-    .space.fox {
-        fill: red;
-        r: 0.4;
-    }
-
-    .space.sheep {
-        fill: yellow;
-    }
-
     .space.moveStart {
         fill: purple;
     }
@@ -48,5 +39,9 @@ svg.board {
     .edge {
         stroke: #555555;
         stroke-width: 0.05;
+    }
+
+    #pieces {
+        pointer-events: none;
     }
 }

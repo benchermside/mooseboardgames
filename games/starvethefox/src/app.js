@@ -1,6 +1,8 @@
 import {Client} from 'boardgame.io/client';
 import {StarveTheFox, allSpaces, forwardConnections, isValidTarget} from './game';
 import {SocketIO} from 'boardgame.io/multiplayer'
+import foxSvg from 'bundle-text:../images/fox.svg';
+import sheepSvg from 'bundle-text:../images/sheep.svg';
 
 // http://localhost:1235/?player=0   <-- the "fox".
 // http://localhost:1235/?player=1   <-- the "sheep".
@@ -59,7 +61,11 @@ class StarveTheFoxClient {
             return `<circle class="space" data-id="${spaceId}" cx="${col}.5" cy="${row}.5" r="0.2"/>`
         });
 
-        this.rootElem.innerHTML = `<svg class="board" viewBox="0 0 7 7">${lines.join("")}${spaces.join("")}</svg><p id="gameover"></p>`
+        const defs = `<defs><symbol id="fox">${foxSvg}</symbol><symbol id="sheep">${sheepSvg}</symbol></defs>`;
+
+        this.rootElem.innerHTML =
+            `<svg class="board" viewBox="0 0 7 7">${defs}${lines.join("")}${spaces.join("")}` +
+            `<g id="pieces"><use href="#fox" x="3.0" y="3.0" width="0.8" height="0.8"/></g></svg><p id="gameover"></p>`
     }
 
     /** Called after every state change to update the rendering of the board. */
@@ -67,15 +73,23 @@ class StarveTheFoxClient {
         if (state === null) {
             return;
         }
+        const piecesSvg = [];
         const spaces = this.rootElem.querySelectorAll(".space");
         spaces.forEach(space => {
             const spaceId = space.dataset.id;
             const contentCode = state.G.board[spaceId];
-            space.classList.toggle("sheep", contentCode === "S");
-            space.classList.toggle("fox", contentCode === "F");
+            if (contentCode === "F") {
+                piecesSvg.push(
+                    `<use href="#fox" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
+            }
+            if (contentCode === "S") {
+                piecesSvg.push(
+                    `<use href="#sheep" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
+            }
             space.classList.toggle("moveStart", state.G.currentMoveStart === spaceId);
             space.classList.toggle("target", isValidTarget(state.G, state.ctx.currentPlayer, spaceId));
         });
+        this.rootElem.querySelector("#pieces").innerHTML = piecesSvg.join("");
         if (state.ctx.gameover !== undefined) {
             const winner = state.ctx.gameover.winner;
             const winnerText = winner === "0" ? "Foxes win" : (winner === "1" ? "Sheep win" : "Draw");
