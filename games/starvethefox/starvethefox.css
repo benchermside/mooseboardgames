@@ -43,10 +43,14 @@ svg.board {
 
     .hitTarget {
         fill: none;
-        pointer-events: all;
+        pointer-events: fill;
     }
 
     #pieces {
         pointer-events: none;
+    }
+
+    #pieces > use.moveable {
+        filter: drop-shadow(0 0 0.05px gold) drop-shadow(0 0 0.05px gold);
     }
 }

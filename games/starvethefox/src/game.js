@@ -9,12 +9,12 @@ export const StarveTheFox = {
         board: buildStartingBoard(), // maps spaceId to "F", "S", or "."
         currentMoveStart: null, // null OR the spaceId where the lifted piece started
         prevProgressTurn: 0, // number of the last turn in which the game made progress
+        moveablePieces: [], // a list of spaceIds which can move, for the current player
     }),
 
     moves: {
         /** Lift one of your pieces (to place it elsewhere). */
         liftPiece: ({G, playerID}, spaceId) => {
-            console.log("liftPiece(", spaceId, "}"); // FIXME: Remove
             const myPieceCode = pieceCode(playerID);
             if (G.currentMoveStart !== null || G.board[spaceId] !== myPieceCode) {
                 return INVALID_MOVE;
@@ -43,14 +43,45 @@ export const StarveTheFox = {
                     G.prevProgressTurn = ctx.turn; // moving a sheep forward is progress
                 }
                 G.currentMoveStart = null;
-                const foxesToDie = trappedFoxes(G);
-                foxesToDie.forEach(spaceId => {
-                    G.board[spaceId] = ".";
-                    G.prevProgressTurn = ctx.turn; // surrounding a fox is progress
-                });
                 events.endTurn();
             }
         },
+    },
+
+    turn: {
+        onBegin: ({ G, ctx }) => {
+            // When a player's turn begins, figure out which pieces can move. If
+            // there is a fox that can't move at the beginning of its turn, it
+            // gets captured!
+            const playerPieceCode = pieceCode(ctx.currentPlayer);
+            const moveablePieces = [];
+            const foxesThatCannotMove = [];
+            allSpaces.forEach(spaceId1 => {
+                if (G.board[spaceId1] === playerPieceCode) {
+                    let pieceCanMove = false; // until we find one
+                    allSpaces.forEach(spaceId2 => {
+                        if (legalMove(G, ctx.currentPlayer, spaceId1, spaceId2) !== null) {
+                            pieceCanMove = true;
+                        }
+                    });
+                    if (pieceCanMove) {
+                        moveablePieces.push(spaceId1);
+                    } else {
+                        if (playerPieceCode === "F") {
+                            foxesThatCannotMove.push(spaceId1);
+                        }
+                    }
+                }
+            });
+            // Set the moveable pieces
+            G.moveablePieces = moveablePieces;
+            // If any foxes can't move at the start of their turn, they are captured
+            // NOTE: this onBegin() runs BEFORE the endIf() check.
+            foxesThatCannotMove.forEach(spaceId => {
+                G.board[spaceId] = ".";
+                G.prevProgressTurn = ctx.turn - 1; // removing a fox is progress
+            });
+        }
     },
 
     endIf: ({ G, ctx }) => {
@@ -271,25 +302,3 @@ function buildAllJumps() {
 
 // A Map from "{start}{end}" to "space-jumped-over".
 const allJumps = buildAllJumps();
-
-/**
- * When called, this returns a list of the spaceIds that contain Foxes that
- * cannot move.
- */
-function trappedFoxes(G) {
-    let result = [];
-    allSpaces.forEach(spaceId1 => {
-        if (G.board[spaceId1] === "F") {
-            let foxCanMove = false; // until we find one
-            allSpaces.forEach(spaceId2 => {
-                if (legalMove(G, "0", spaceId1, spaceId2) !== null) {
-                    foxCanMove = true;
-                }
-            });
-            if (!foxCanMove) {
-                foxesToDie.push(spaceId1);
-            }
-        }
-    });
-    return result;
-}

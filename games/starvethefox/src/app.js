@@ -31,7 +31,6 @@ class StarveTheFoxClient {
         const hitTargets = this.rootElem.querySelectorAll(".hitTarget");
         hitTargets.forEach(hitTarget => {
             hitTarget.onclick = () => {
-                console.log("onclick triggered for", hitTarget); // FIXME: Remove
                 const state = this.client.getState();
                 if (state === null) {
                     return;
@@ -87,13 +86,16 @@ class StarveTheFoxClient {
         spaces.forEach(space => {
             const spaceId = space.dataset.id;
             const contentCode = state.G.board[spaceId];
+            // if it's my turn, mark the pieces that can move.
+            const moveable = state.isActive && state.G.moveablePieces.includes(spaceId);
+            const moveClass = moveable ? "moveable" : "";
             if (contentCode === "F") {
                 piecesSvg.push(
-                    `<use href="#fox" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
+                    `<use href="#fox" class="${moveClass}" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
             }
             if (contentCode === "S") {
                 piecesSvg.push(
-                    `<use href="#sheep" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
+                    `<use href="#sheep" class="${moveClass}" x="${spaceId[0]}.1" y="${spaceId[1]}.1" width="0.8" height="0.8"/>`);
             }
             space.classList.toggle("moveStart", state.G.currentMoveStart === spaceId);
             space.classList.toggle("target", isValidTarget(state.G, state.ctx.currentPlayer, spaceId));
