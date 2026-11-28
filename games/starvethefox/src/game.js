@@ -14,6 +14,7 @@ export const StarveTheFox = {
     moves: {
         /** Lift one of your pieces (to place it elsewhere). */
         liftPiece: ({G, playerID}, spaceId) => {
+            console.log("liftPiece(", spaceId, "}"); // FIXME: Remove
             const myPieceCode = pieceCode(playerID);
             if (G.currentMoveStart !== null || G.board[spaceId] !== myPieceCode) {
                 return INVALID_MOVE;

@@ -41,6 +41,11 @@ svg.board {
         stroke-width: 0.05;
     }
 
+    .hitTarget {
+        fill: none;
+        pointer-events: all;
+    }
+
     #pieces {
         pointer-events: none;
     }

@@ -28,14 +28,15 @@ class StarveTheFoxClient {
 
     /** Called once at the start to make the spaces clickable. */
     attachListeners() {
-        const spaces = this.rootElem.querySelectorAll(".space");
-        spaces.forEach(space => {
-            space.onclick = () => {
+        const hitTargets = this.rootElem.querySelectorAll(".hitTarget");
+        hitTargets.forEach(hitTarget => {
+            hitTarget.onclick = () => {
+                console.log("onclick triggered for", hitTarget); // FIXME: Remove
                 const state = this.client.getState();
                 if (state === null) {
                     return;
                 }
-                const spaceId = space.dataset.id;
+                const spaceId = hitTarget.dataset.id;
                 if (state.G.currentMoveStart === null) {
                     this.client.moves.liftPiece(spaceId);
                 } else {
@@ -48,24 +49,32 @@ class StarveTheFoxClient {
     /** Called once at the start to set up the board. */
     createBoard() {
         const lines = Array.from(forwardConnections, connection => {
-            const c1 = connection[0];
-            const r1 = connection[1];
-            const c2 = connection[2];
-            const r2 = connection[3];
-            return `<line class="edge" x1="${c1}.5" y1="${r1}.5" x2="${c2}.5" y2="${r2}.5"/>`;
+            const x1 = connection[0];
+            const y1 = connection[1];
+            const x2 = connection[2];
+            const y2 = connection[3];
+            return `<line class="edge" x1="${x1}.5" y1="${y1}.5" x2="${x2}.5" y2="${y2}.5"/>`;
         });
 
         const spaces = Array.from(allSpaces, spaceId => {
-            let col = spaceId[0];
-            let row = spaceId[1];
-            return `<circle class="space" data-id="${spaceId}" cx="${col}.5" cy="${row}.5" r="0.2"/>`
+            let x = spaceId[0];
+            let y = spaceId[1];
+            return `<circle class="space" data-id="${spaceId}" cx="${x}.5" cy="${y}.5" r="0.2"/>`
+        });
+
+        const hitTargets = Array.from(allSpaces, spaceId => {
+            let x = spaceId[0];
+            let y = spaceId[1];
+            return `<circle class="hitTarget" data-id="${spaceId}" cx="${x}.5" cy="${y}.5" r="0.4"/>`
         });
 
         const defs = `<defs><symbol id="fox">${foxSvg}</symbol><symbol id="sheep">${sheepSvg}</symbol></defs>`;
 
         this.rootElem.innerHTML =
-            `<svg class="board" viewBox="0 0 7 7">${defs}${lines.join("")}${spaces.join("")}` +
-            `<g id="pieces"><use href="#fox" x="3.0" y="3.0" width="0.8" height="0.8"/></g></svg><p id="gameover"></p>`
+            `<svg class="board" viewBox="0 0 7 7">` +
+            `${defs}${lines.join("")}${spaces.join("")}${hitTargets.join("")}` +
+            `<g id="pieces"><use href="#fox" x="3.0" y="3.0" width="0.8" height="0.8"/></g>` +
+            `</svg><p id="gameover"></p>`
     }
 
     /** Called after every state change to update the rendering of the board. */
