@@ -59,7 +59,7 @@ class StarveTheFoxClient {
             return `<circle class="space" data-id="${spaceId}" cx="${col}.5" cy="${row}.5" r="0.2"/>`
         });
 
-        this.rootElem.innerHTML = `<svg class="board" viewBox="0 0 7 7">${lines.join("")}${spaces.join("")}</svg>`
+        this.rootElem.innerHTML = `<svg class="board" viewBox="0 0 7 7">${lines.join("")}${spaces.join("")}</svg><p id="gameover"></p>`
     }
 
     /** Called after every state change to update the rendering of the board. */
@@ -76,6 +76,12 @@ class StarveTheFoxClient {
             space.classList.toggle("moveStart", state.G.currentMoveStart === spaceId);
             space.classList.toggle("target", isValidTarget(state.G, state.ctx.currentPlayer, spaceId));
         });
+        if (state.ctx.gameover !== undefined) {
+            const winner = state.ctx.gameover.winner;
+            const winnerText = winner === "0" ? "Foxes win" : (winner === "1" ? "Sheep win" : "Draw");
+            const gameoverElem = this.rootElem.querySelector("#gameover");
+            gameoverElem.innerText = `Game Over - ${winnerText}`;
+        }
     }
 }
 

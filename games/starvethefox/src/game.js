@@ -45,6 +45,30 @@ export const StarveTheFox = {
                 events.endTurn();
             }
         },
+    },
+
+    endIf: ({ G, ctx }) => {
+        if (G.currentMoveStart === null) {
+            let foxCount = 0;
+            let sheepCount = 0;
+            for (const value of Object.values(G.board)) {
+                if (value === "F") {
+                    foxCount += 1;
+                }
+                if (value === "S") {
+                    sheepCount += 1;
+                }
+            }
+            if (foxCount < 1) {
+                return { winner: "1" };
+            }
+            if (sheepCount < 9) {
+                return { winner: "0" };
+            }
+            if (ctx.turn - G.prevProgressTurn >= 40) {
+                return { winner: null };
+            }
+        }
     }
 }
 
@@ -89,7 +113,7 @@ function legalMove(G, playerID, startSpaceId, endSpaceId) {
         }
         // Can move to a connected space if it's not backward
         const upDistance = Number(startSpaceId[1]) - Number(endSpaceId[1]);
-        if (upDistance >= 0 && allConnections.has(G.currentMoveStart + endSpaceId)) {
+        if (upDistance >= 0 && allConnections.has(startSpaceId + endSpaceId)) {
             return {jumped: null, progress: upDistance > 0};
         }
     }
