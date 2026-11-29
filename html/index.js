@@ -11,8 +11,20 @@ let lobbyState = {
     currentUser: null,
     // The open-game JSON for the game whose lobby is showing, or null while the
     // list of open games is showing.
-    selectedOpenGame: null
+    selectedOpenGame: null,
+    // The timer that checks whether that game's match can start, or null.
+    matchCheckTimer: null,
 }
+
+// How often the lobby asks whether the match can start.
+const MATCH_CHECK_INTERVAL_MS = 3000;
+
+// What to tell players waiting in a game's lobby, by match status.
+const MATCH_STATUS_MESSAGES = {
+    WAITING_FOR_PLAYERS: "Waiting for players to join...",
+    CREATED: "Starting the game server...",
+    LAUNCHING: "Starting the game server...",
+};
 
 // ====== Helper Functions ======
 
@@ -85,6 +97,7 @@ async function leaveGame() {
     }
     // "left" or "notInGame"
     errorMessageElem.textContent = "";
+    stopCheckingMatch();
     lobbyState.selectedOpenGame = null;
     showViewGamesLobby();
 }
@@ -149,6 +162,11 @@ async function logOutUser() {
 
 /** Show a particular top-level screen, hiding all the others. */
 function showTopElement(elementName) {
+    // Only the starting-game lobby keeps an open game selected.
+    if (elementName !== "starting-game-lobby") {
+        stopCheckingMatch();
+        lobbyState.selectedOpenGame = null;
+    }
     document.getElementById("login-screen").hidden = true;
     document.getElementById("starting-game-lobby").hidden = true;
     document.getElementById("view-games-lobby").hidden = true;
@@ -228,6 +246,63 @@ function showStartingGameLobby(openGame) {
     // Swap the display
     showTopElement("starting-game-lobby");
 
+    document.getElementById("match-status").textContent = "";
+    stopCheckingMatch();
+    checkMatch();
+}
+
+
+/**
+ * Ask the API whether the selected game's match can start (design T12). Once
+ * it can, go to the game page with this player's seat and credential.
+ * Otherwise show how things stand, and ask again shortly.
+ */
+async function checkMatch() {
+    const openGame = lobbyState.selectedOpenGame;
+    const statusElem = document.getElementById("match-status");
+    const response = await getMatchConnection(openGame.open_game_id);
+    if (lobbyState.selectedOpenGame !== openGame) {
+        return;  // The player left this lobby while we were asking.
+    }
+    if (!response.ok) {
+        statusElem.textContent = `Could not check the game: ${response.body?.error ?? response.status}`;
+    } else {
+        const connection = response.body;
+        if (connection.status === "READY" || connection.status === "IN_PROGRESS") {
+            window.location.href = gamePageUrl(openGame.game_name, connection);
+            return;
+        }
+        const message = MATCH_STATUS_MESSAGES[connection.status];
+        if (message === undefined) {
+            // CANCELLED, ABORTED, and so on: the match is over.
+            statusElem.textContent = `This game can't start (${connection.status}).`;
+            return;
+        }
+        statusElem.textContent = message;
+    }
+    lobbyState.matchCheckTimer = setTimeout(checkMatch, MATCH_CHECK_INTERVAL_MS);
+}
+
+
+/** Stop asking whether a match can start. */
+function stopCheckingMatch() {
+    clearTimeout(lobbyState.matchCheckTimer);
+    lobbyState.matchCheckTimer = null;
+}
+
+
+/**
+ * The game page for a match, e.g. /games/ur/index.html#match=...&player=...
+ * The seat and credential go after "#", so they never reach a server or its
+ * logs.
+ */
+function gamePageUrl(gameName, connection) {
+    const fragment = new URLSearchParams({
+        match: connection.match_id,
+        player: connection.player_id,
+        credentials: connection.credentials,
+    });
+    return `/games/${encodeURIComponent(gameName)}/index.html#${fragment}`;
 }
 
 

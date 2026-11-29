@@ -197,7 +197,10 @@ There is no ALB, no NAT gateway, and no provisioned capacity, so idle cost is a 
 
 ### Phase 4 — Client
 
-- **T15.** Configure the client's SocketIO transport (server, path, websocket-only) from the connect URL the lobby provides.
+- **T15.** Configure the client's SocketIO transport (server, path, websocket-only) from the connect URL the lobby provides. *Built:*
+  - *The lobby page polls `GET /open-games/{id}/match` every 3 s while a player waits. Once the match is `READY`, it sends them to `/games/<game>/index.html#match=…&player=…&credentials=…`. The seat and credential are in the fragment, so they never reach a server or its logs.*
+  - *The game page ([games/ur/src/app.js](../games/ur/src/app.js)) connects to its own host at `/m/<match>/socket.io`, websocket only. Without a match in the URL it's in local test mode (`npm run play`).*
+  - *`just deploy-site` builds each game and uploads it under `/games/<game>/`.*
 - **T16.** Disconnect handling and UI for the terminal statuses.
 
 ### Phase 5 — Operations and verification

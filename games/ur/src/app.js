@@ -3,11 +3,13 @@ import { Ure } from './game';
 import { SocketIO } from 'boardgame.io/multiplayer'
 
 class UreClient {
-    constructor(rootElement, { playerID } = {}) {
-        this.client = Client({ 
+    constructor(rootElement, { matchID, playerID, credentials, multiplayer }) {
+        this.client = Client({
             game: Ure,
-            multiplayer: SocketIO({ server: 'localhost:8001' }),
-            playerID,        
+            multiplayer,
+            matchID,
+            playerID,
+            credentials,
         });
         this.client.start();
         this.rootElement = rootElement;
@@ -180,9 +182,40 @@ class UreClient {
 
     }
 }
-// http://localhost:1234/?player=0
-// http://localhost:1234/?player=1
-const params = new URLSearchParams(window.location.search);
-const playerID = params.get("player");   // "0", "1", or null
+/**
+ * How to connect, from the page's URL.
+ *
+ * On the site, the lobby sends each player here with the match in the URL's
+ * fragment (after "#", so it never reaches a server or its logs):
+ *   /games/ur/index.html#match=og_abc&player=0&credentials=xyz
+ * The game server for the match is reached through this site's own host, at
+ * /m/<match>/socket.io (design T15).
+ *
+ * Without that, it's local testing with `npm run play`, against the
+ * stand-alone server on port 8001:
+ *   http://localhost:1234/?player=0
+ *   http://localhost:1234/?player=1
+ */
+function connectionSettings() {
+    const fragment = new URLSearchParams(window.location.hash.slice(1));
+    const matchID = fragment.get("match");
+    if (matchID) {
+        return {
+            matchID,
+            playerID: fragment.get("player"),
+            credentials: fragment.get("credentials"),
+            multiplayer: SocketIO({
+                server: window.location.origin,
+                socketOpts: { path: `/m/${matchID}/socket.io`, transports: ["websocket"] },
+            }),
+        };
+    }
+    const params = new URLSearchParams(window.location.search);
+    return {
+        playerID: params.get("player"),   // "0", "1", or null
+        multiplayer: SocketIO({ server: "localhost:8001" }),
+    };
+}
+
 const appElement = document.getElementById('app');
-const app = new UreClient(appElement, { playerID: playerID });
+const app = new UreClient(appElement, connectionSettings());
