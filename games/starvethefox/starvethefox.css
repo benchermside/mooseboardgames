@@ -1,24 +1,5 @@
 /* CSS for StarveTheFox. */
 
-table.board {
-    td.empty {}
-    td.cell {
-        border: 5px solid #555;
-        width: 50px;
-        height: 50px;
-        line-height: 50px;
-        text-align: center;
-        background-color: aliceblue;
-    }
-
-    td.cell.fox {
-        background-color: red;
-    }
-    td.cell.sheep {
-        background-color: yellow;
-    }
-}
-
 svg.board {
     width: 400px; /* FIXME: I should avoid hard-coding a specific pixel width, right? */
 
@@ -26,14 +7,14 @@ svg.board {
         fill: aliceblue;
         stroke: #555555;
         stroke-width: 0.05;
-    }
 
-    .space.moveStart {
-        fill: purple;
-    }
+        &.moveStart {
+            fill: purple;
+        }
 
-    .space.target {
-        fill: greenyellow;
+        &.target {
+            fill: greenyellow;
+        }
     }
 
     .edge {
@@ -48,9 +29,9 @@ svg.board {
 
     #pieces {
         pointer-events: none;
-    }
 
-    #pieces > use.moveable {
-        filter: drop-shadow(0 0 0.05px gold) drop-shadow(0 0 0.05px gold);
+        > use.moveable {
+            filter: drop-shadow(0 0 0.05px gold) drop-shadow(0 0 0.05px gold);
+        }
     }
 }
