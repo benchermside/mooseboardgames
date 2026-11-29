@@ -3,6 +3,11 @@
 svg.board {
     width: 400px; /* FIXME: I should avoid hard-coding a specific pixel width, right? */
 
+    .edge {
+        stroke: #555555;
+        stroke-width: 0.05;
+    }
+
     .space {
         fill: aliceblue;
         stroke: #555555;
@@ -17,9 +22,12 @@ svg.board {
         }
     }
 
-    .edge {
-        stroke: #555555;
+    .fence {
+        fill: none;
+        stroke: #88491B;
         stroke-width: 0.05;
+        stroke-dasharray: 0.1 0.2;
+        stroke-linecap: round;
     }
 
     .hitTarget {
