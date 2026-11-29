@@ -86,6 +86,12 @@ export const StarveTheFox = {
 
     endIf: ({ G, ctx }) => {
         if (G.currentMoveStart === null) {
+            // Sheep win if they fill the pen
+            if (sheepPen.every(spaceId => G.board[spaceId] === "S")) {
+                return { winner: "1" };
+            }
+
+            // Either side loses if it doesn't have enough pieces to win
             let foxCount = 0;
             let sheepCount = 0;
             for (const value of Object.values(G.board)) {
@@ -102,6 +108,8 @@ export const StarveTheFox = {
             if (sheepCount < 9) {
                 return { winner: "0" };
             }
+
+            // It's a tie if we haven't made progress for 40 turns
             if (ctx.turn - G.prevProgressTurn >= 40) {
                 return { winner: null };
             }
@@ -199,6 +207,19 @@ function buildAllSpaces() {
 
 /** Returns a Set of the valid spaceIds. */
 export const allSpaces = buildAllSpaces();
+
+function buildSheepPen() {
+    const result = [];
+    for (let y = 0; y < 3; y++) {
+        for (let x = 2; x < 5; x++) {
+            result.push(`${x}${y}`);
+        }
+    }
+    return result;
+}
+
+/** An array of spaceIds that the sheep need to occupy. */
+const sheepPen = buildSheepPen();
 
 /**
  * Creates the object mapping from spaceKey ("xy") to status ("F", "S", ".") for the
