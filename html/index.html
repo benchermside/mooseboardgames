@@ -35,7 +35,12 @@
                 </section>
             </div>
             <div id="view-games-lobby">
-                <button>Create Game</button>
+                <div id="create-game">
+                    <label for="create-game-name">Game</label>
+                    <select id="create-game-name"></select>
+                    <button id="create-game-button">Create Game</button>
+                </div>
+                <div id="create-game-error-message" class="error-message"></div>
                 <div id="join-game-error-message" class="error-message"></div>
                 <div id="open-games"></div>
                 <template id="open-game-template">

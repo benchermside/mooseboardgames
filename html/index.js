@@ -16,6 +16,12 @@ let lobbyState = {
     matchCheckTimer: null,
 }
 
+// The games a player can create. name must match the game's own name, which
+// the game server (game-server/src/games.js) and the /games/<name>/ page use.
+const GAMES = [
+    {name: "ur", displayName: "Ur", playerCount: 2},
+];
+
 // How often the lobby asks whether the match can start.
 const MATCH_CHECK_INTERVAL_MS = 3000;
 
@@ -32,7 +38,8 @@ const MATCH_STATUS_MESSAGES = {
  * The name to show the user for an open game.
  */
 function gameDisplayName(openGame) {
-    return openGame.game_name;
+    const game = GAMES.find(game => game.name === openGame.game_name);
+    return game?.displayName ?? openGame.game_name;
 }
 
 
@@ -65,20 +72,55 @@ async function joinGame(openGame) {
     // "joined" or "alreadyInGame"
 
     // openGame was fetched before we joined, so re-fetch to get a copy whose
-    // joined_users includes us. FIXME: It would be better to fetch info about the
-    // open game itself OR to have the joinOpenGame command return it.
+    // joined_users includes us.
+    await goToLobby(openGame.open_game_id, errorMessageElem);
+}
+
+
+/**
+ * Create an open game of the game picked on the list screen, with this user
+ * as its owner and first player, then go to its lobby. Creating one starts a
+ * game server, so the button is disabled until the API answers.
+ */
+async function createGame() {
+    const errorMessageElem = document.getElementById("create-game-error-message");
+    const buttonElem = document.getElementById("create-game-button");
+    const gameName = document.getElementById("create-game-name").value;
+    const game = GAMES.find(game => game.name === gameName);
+    buttonElem.disabled = true;
+    try {
+        const settings = JSON.stringify({playerCount: game.playerCount});
+        const response = await createOpenGame(game.name, settings);
+        if (!response.ok) {
+            errorMessageElem.textContent = `Could not create game: ${response.body?.error ?? response.status}`;
+            return;
+        }
+        await goToLobby(response.body.open_game_id, errorMessageElem);
+    } finally {
+        buttonElem.disabled = false;
+    }
+}
+
+
+/**
+ * Fetch the open game with this ID and show its lobby. If that fails, stay
+ * on the list and put the reason in errorMessageElem.
+ * FIXME: It would be better to fetch just this open game, or to have the
+ * create and join calls return it.
+ */
+async function goToLobby(openGameId, errorMessageElem) {
     const gamesResponse = await getOpenGames();
     if (!gamesResponse.ok) {
-        errorMessageElem.textContent = `Could not load the joined game: ${gamesResponse.body?.error ?? gamesResponse.status}`;
+        errorMessageElem.textContent = `Could not load the game: ${gamesResponse.body?.error ?? gamesResponse.status}`;
         return;
     }
-    const joinedGame = gamesResponse.body.find(game => game.open_game_id === openGame.open_game_id);
-    if (joinedGame === undefined) {
+    const openGame = gamesResponse.body.find(game => game.open_game_id === openGameId);
+    if (openGame === undefined) {
         errorMessageElem.textContent = "That game no longer exists.";
         return;
     }
     errorMessageElem.textContent = "";
-    showStartingGameLobby(withParsedSettings(joinedGame));
+    showStartingGameLobby(withParsedSettings(openGame));
 }
 
 
@@ -313,4 +355,7 @@ document.getElementById("login-button").addEventListener("click", logInUser);
 document.getElementById("create-account-button").addEventListener("click", signUpUser);
 document.getElementById("log-out-button").addEventListener("click", logOutUser);
 document.getElementById("leave-open-game-button").addEventListener("click", leaveGame);
+document.getElementById("create-game-button").addEventListener("click", createGame);
+document.getElementById("create-game-name").replaceChildren(
+    ...GAMES.map(game => new Option(game.displayName, game.name)));
 showViewGamesLobby();

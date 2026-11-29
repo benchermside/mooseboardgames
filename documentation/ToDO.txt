@@ -1,1 +1,1 @@
-Some TODO 
+Improve the interface for creating an open game.
