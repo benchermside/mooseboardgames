@@ -77,6 +77,21 @@ resource "aws_iam_role_policy" "task_matches" {
   })
 }
 
+# Once its match is over, the game server deletes the match's open game, so
+# the lobby isn't left with a useless record (game-server/src/open-games.js).
+resource "aws_iam_role_policy" "task_open_games" {
+  name = "open-games-table"
+  role = aws_iam_role.task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "dynamodb:DeleteItem"
+      Resource = local.open_games_table_arn
+    }]
+  })
+}
+
 # The game server looks up its own public DNS name at startup (T11,
 # game-server/src/origin.js). Describe actions can't be limited to resources.
 resource "aws_iam_role_policy" "task_find_origin" {
@@ -118,6 +133,7 @@ resource "aws_ecs_task_definition" "game_server" {
     environment = [
       { name = "PORT", value = tostring(local.container_port) },
       { name = "MATCHES_TABLE", value = aws_dynamodb_table.matches.name },
+      { name = "OPEN_GAMES_TABLE", value = local.open_games_table_name },
     ]
     stopTimeout = 30
     logConfiguration = {

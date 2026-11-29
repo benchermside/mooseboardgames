@@ -87,6 +87,21 @@
                 display: flex;
                 flex-direction: column;
             }
+            /* How the connection to a site-hosted match stands (app.js showConnection). */
+            .connectionBanner {
+                text-align: center;
+                padding: 8px;
+                background-color: #fff3c4;
+                border: 1px solid #c9a800;
+            }
+            /* The match is over: show the final board, but it can't be played. */
+            .playArea.match-over {
+                pointer-events: none;
+                opacity: 0.6;
+            }
+            .winner {
+                font-size: x-large;
+            }
             
         </style>
 </html>

@@ -37,3 +37,5 @@ The lobby creates the record when a player creates an open game, so the game ser
 | `ABORTED` | reaper, lobby, or container | The task stopped without the container recording an ending (a crash, found by the reaper); the task couldn't be started (`launch_error` says why); the container couldn't start serving; or the task was stopped mid-game |
 
 `ENDED`, `ABANDONED`, `CANCELLED` and `ABORTED` are terminal: nothing changes the status after one of them. A container that finds its match already terminal when it starts exits without serving it.
+
+When the container exits after its match is over, it also deletes the lobby's open game with the same ID. The match record stays.

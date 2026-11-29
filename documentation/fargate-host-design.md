@@ -201,7 +201,12 @@ There is no ALB, no NAT gateway, and no provisioned capacity, so idle cost is a 
   - *The lobby page polls `GET /open-games/{id}/match` every 3 s while a player waits. Once the match is `READY`, it sends them to `/games/<game>/index.html#match=…&player=…&credentials=…`. The seat and credential are in the fragment, so they never reach a server or its logs.*
   - *The game page ([games/ur/src/app.js](../games/ur/src/app.js)) connects to its own host at `/m/<match>/socket.io`, websocket only. Without a match in the URL it's in local test mode (`npm run play`).*
   - *`just deploy-site` builds each game and uploads it under `/games/<game>/`.*
-- **T16.** Disconnect handling and UI for the terminal statuses.
+- **T16.** Disconnect handling and UI for the terminal statuses. *Built, in [games/shared/siteMatch.js](../games/shared/siteMatch.js) (`watchMatch`), shared by every game page; Ur shows it in a banner above the board.*
+  - *Before the first connection the banner says "Connecting…", and after a drop it says "Reconnecting…". Socket.IO keeps retrying on its own.*
+  - *If the page has been disconnected for 3 s, it asks the lobby `GET /open-games/{id}/match` for the status, and asks again every 5 s. If the status is terminal, it stops the client, says how the match ended, links back to the lobby, and greys out the board.*
+  - *The lobby's list (`GET /open-games`) shows only open games whose match hasn't started: `CREATED`, `LAUNCHING` or `READY`. Once a match is `IN_PROGRESS` or over, its open game drops off the list.*
+  - *When the game server exits after its match is over, it deletes the open game ([open-games.js](../game-server/src/open-games.js), with the table name from `OPEN_GAMES_TABLE`). After that, `GET /open-games/{id}/match` answers with just the match's status if the match is over, so the game page and the waiting lobby still learn how it ended. A server that crashes doesn't delete it; that record stays, hidden from the list.*
+  - *Each game shows its own result from `ctx.gameover` (Ur: "You won!" or "You lost."). So when a game ends, the result is already on screen before the server shuts down 30 s later and the page reports `ENDED`.*
 
 ### Phase 5 — Operations and verification
 

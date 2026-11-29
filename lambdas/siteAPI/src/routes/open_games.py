@@ -3,9 +3,15 @@ import json
 from db import get_connection, extract_from_type_dict, extract_from_type_list, DDB_dict_to_json, json_to_DDB_dict
 from http_utils import authenticate_request, parse_json_body, BadRequest, Unauthorized
 from util import create_id
-from game_launcher import cancel_match, create_match, get_match
+from game_launcher import cancel_match, create_match, get_match, get_match_statuses
 
 OPEN_GAMES_TABLE_NAME = "mooseboardgames-open_games-dev"
+
+# Match statuses where the game hasn't started yet, so the open game still
+# belongs in the lobby's list. Once its match is IN_PROGRESS, or over, it's
+# left out. The open game record itself is kept: the players' game pages still
+# use it to look up their seats and the match's status.
+_NOT_STARTED = {"CREATED", "LAUNCHING", "READY"}
 
 def _ok(body: dict|list) -> dict:
     return {"statusCode": 200, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
@@ -28,7 +34,10 @@ def get_open_games(event: dict, path_params: dict) -> dict:
     response = dynamodb.scan(
         TableName=OPEN_GAMES_TABLE_NAME,
     )
-    body = [DDB_dict_to_json(x) for x in response["Items"]]
+    open_games = [DDB_dict_to_json(x) for x in response["Items"]]
+    # The match ID is the open game's ID.
+    statuses = get_match_statuses([g["open_game_id"] for g in open_games])
+    body = [g for g in open_games if statuses.get(g["open_game_id"]) in _NOT_STARTED]
     return _ok(body)
 
 
@@ -164,6 +173,8 @@ def leave_open_game(event: dict, path_params: dict) -> dict:
 
 # Match statuses where the game server is up and players can connect.
 _CONNECTABLE = {"READY", "IN_PROGRESS"}
+# Match statuses where the match is over for good.
+_OVER = {"ENDED", "ABANDONED", "CANCELLED", "ABORTED"}
 
 
 def get_match_connection(event: dict, path_params: dict) -> dict:
@@ -182,6 +193,11 @@ def get_match_connection(event: dict, path_params: dict) -> dict:
     )
     item = response.get("Item")
     if item is None:
+        # The game server deletes the open game once the match is over. Say
+        # how it ended: that's no secret, so anyone may ask.
+        match = get_match(open_game_id)
+        if match is not None and match["status"]["S"] in _OVER:
+            return _ok({"status": match["status"]["S"]})
         raise BadRequest(f"There is no open game with id {open_game_id}.")
     open_game = DDB_dict_to_json(item)
 

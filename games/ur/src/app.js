@@ -1,6 +1,7 @@
 import { Client } from 'boardgame.io/client';
 import { Ure } from './game';
 import { SocketIO } from 'boardgame.io/multiplayer'
+import { siteMatchFromUrl, watchMatch } from '../../shared/siteMatch';
 
 class UreClient {
     constructor(rootElement, { matchID, playerID, credentials, multiplayer }) {
@@ -16,6 +17,28 @@ class UreClient {
         this.createBoard();
         this.attachListeners();
         this.client.subscribe(state => this.update(state));
+        if (matchID) {
+            watchMatch(this.client, matchID, change => this.showConnection(change));
+        }
+    }
+    /** Show how the connection to a site-hosted match stands (design T16). */
+    showConnection(change) {
+        const banner = this.rootElement.querySelector(".connectionBanner");
+        const playArea = this.rootElement.querySelector(".playArea");
+        banner.replaceChildren();
+        banner.hidden = change.state === "connected";
+        if (change.state === "connecting") {
+            banner.textContent = change.reconnecting
+                ? "Lost the connection to the game. Reconnecting…"
+                : "Connecting to the game…";
+        } else if (change.state === "over") {
+            banner.append(change.message + " ");
+            const lobbyLink = document.createElement("a");
+            lobbyLink.href = "/";
+            lobbyLink.textContent = "Back to the lobby";
+            banner.append(lobbyLink);
+            playArea.classList.add("match-over");
+        }
     }
     createBoard() {
         const rows = [[], [], []];
@@ -47,6 +70,7 @@ class UreClient {
         }
 
         this.rootElement.innerHTML = `
+        <p class="connectionBanner" hidden></p>
         <div class="playArea">
             <div>
                 <div class="coinArea" data-player="1">
@@ -179,17 +203,25 @@ class UreClient {
                 coin.innerHTML = "0";
             }
         });
-
+        this.rootElement.querySelector(".winner").textContent = this.winnerText(state.ctx.gameover);
+    }
+    /** What to say about the game's outcome, or "" while it's still going. */
+    winnerText(gameover) {
+        if (gameover === undefined) {
+            return "";
+        }
+        const me = this.client.playerID;
+        if (me === null || me === undefined) {
+            return `Player ${gameover.winner} won.`;
+        }
+        return gameover.winner === me ? "You won!" : "You lost.";
     }
 }
 /**
  * How to connect, from the page's URL.
  *
  * On the site, the lobby sends each player here with the match in the URL's
- * fragment (after "#", so it never reaches a server or its logs):
- *   /games/ur/index.html#match=og_abc&player=0&credentials=xyz
- * The game server for the match is reached through this site's own host, at
- * /m/<match>/socket.io (design T15).
+ * fragment (see siteMatchFromUrl in games/shared/siteMatch.js).
  *
  * Without that, it's local testing with `npm run play`, against the
  * stand-alone server on port 8001:
@@ -197,18 +229,9 @@ class UreClient {
  *   http://localhost:1234/?player=1
  */
 function connectionSettings() {
-    const fragment = new URLSearchParams(window.location.hash.slice(1));
-    const matchID = fragment.get("match");
-    if (matchID) {
-        return {
-            matchID,
-            playerID: fragment.get("player"),
-            credentials: fragment.get("credentials"),
-            multiplayer: SocketIO({
-                server: window.location.origin,
-                socketOpts: { path: `/m/${matchID}/socket.io`, transports: ["websocket"] },
-            }),
-        };
+    const siteMatch = siteMatchFromUrl();
+    if (siteMatch) {
+        return siteMatch;
     }
     const params = new URLSearchParams(window.location.search);
     return {

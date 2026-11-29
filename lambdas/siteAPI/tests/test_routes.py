@@ -51,10 +51,29 @@ def _put_game(dynamodb, game_id: str, owner: str, joined: list[str], player_coun
 
 def test_get_open_games_returns_200(dynamodb):
     _put_game(dynamodb, "abc123", "u_123456789", ["u_123456789"])
+    _put_match(dynamodb, "abc123", "LAUNCHING")
     result = lambda_handler(_event("GET", "/open-games"), None)
     assert result["statusCode"] == 200
     games = json.loads(result["body"])
     assert [g["open_game_id"] for g in games] == ["abc123"]
+
+
+def test_games_that_have_started_or_ended_leave_the_lobby(dynamodb):
+    statuses = {
+        "og_created": "CREATED", "og_launching": "LAUNCHING", "og_ready": "READY",
+        "og_playing": "IN_PROGRESS", "og_ended": "ENDED", "og_abandoned": "ABANDONED",
+        "og_cancelled": "CANCELLED", "og_aborted": "ABORTED",
+    }
+    for game_id, status in statuses.items():
+        _put_game(dynamodb, game_id, OWNER, [OWNER])
+        _put_match(dynamodb, game_id, status)
+    _put_game(dynamodb, "og_no_match", OWNER, [OWNER])
+
+    result = lambda_handler(_event("GET", "/open-games"), None)
+    listed = sorted(g["open_game_id"] for g in json.loads(result["body"]))
+    assert listed == ["og_created", "og_launching", "og_ready"]
+    # The records stay, for the players' game pages.
+    assert _open_game_exists(dynamodb, "og_playing")
 
 
 def test_unknown_route_returns_404():
@@ -278,6 +297,20 @@ def _connection(game_id: str, user: str) -> dict:
     result = lambda_handler(_event("GET", f"/open-games/{game_id}/match", user=user), None)
     assert result["statusCode"] == 200, result["body"]
     return json.loads(result["body"])
+
+
+@pytest.mark.parametrize("status", ["ENDED", "ABANDONED", "CANCELLED", "ABORTED"])
+def test_once_the_server_removes_the_open_game_its_ending_is_still_reported(dynamodb, status):
+    _put_match(dynamodb, "og_1", status)  # no open game: the server deleted it
+    assert _connection("og_1", "u_2") == {"status": status}
+
+
+@pytest.mark.parametrize("status", ["READY", "IN_PROGRESS"])
+def test_without_an_open_game_a_live_match_gives_nothing_away(dynamodb, status):
+    _put_match(dynamodb, "og_1", status)
+    result = lambda_handler(_event("GET", "/open-games/og_1/match", user="u_2"), None)
+    assert result["statusCode"] == 400
+    assert "cred" not in result["body"]
 
 
 def test_no_connection_until_every_seat_is_taken(dynamodb):

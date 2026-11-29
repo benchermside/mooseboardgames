@@ -23,4 +23,8 @@ locals {
   # A plain value, not the table resource's attribute, so the router bundle
   # (router.tf) doesn't wait on, and get rebuilt after, every table change.
   matches_table_name = "mooseboardgames-matches-${var.env}"
+  # The lobby's open games table is in modules/site. The game server deletes
+  # its match's open game once the match is over.
+  open_games_table_name = "mooseboardgames-open_games-${var.env}"
+  open_games_table_arn  = "arn:aws:dynamodb:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:table/${local.open_games_table_name}"
 }

@@ -40,6 +40,28 @@ def get_match(match_id: str) -> dict | None:
     return response.get("Item")
 
 
+def get_match_statuses(match_ids: list[str]) -> dict[str, str]:
+    """The status of each of these matches, by match ID. Matches that have no
+    record are left out."""
+    dynamodb = get_connection()
+    statuses = {}
+    # BatchGetItem takes at most 100 keys per call.
+    for start in range(0, len(match_ids), 100):
+        request = {
+            MATCHES_TABLE_NAME: {
+                "Keys": [{"match_id": {"S": m}} for m in match_ids[start:start + 100]],
+                "ProjectionExpression": "match_id, #status",
+                "ExpressionAttributeNames": {"#status": "status"},
+            }
+        }
+        while request:
+            response = dynamodb.batch_get_item(RequestItems=request)
+            for item in response["Responses"].get(MATCHES_TABLE_NAME, []):
+                statuses[item["match_id"]["S"]] = item["status"]["S"]
+            request = response.get("UnprocessedKeys")
+    return statuses
+
+
 def launch_config() -> dict | None:
     """The game server settings, or None if launching isn't configured."""
     if not os.environ.get("GAME_CLUSTER"):
