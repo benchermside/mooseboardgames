@@ -18,3 +18,39 @@ table.board {
         background-color: yellow;
     }
 }
+
+svg.board {
+    width: 400px; /* FIXME: I should avoid hard-coding a specific pixel width, right? */
+
+    .space {
+        fill: aliceblue;
+        stroke: #555555;
+        stroke-width: 0.05;
+    }
+
+    .space.moveStart {
+        fill: purple;
+    }
+
+    .space.target {
+        fill: greenyellow;
+    }
+
+    .edge {
+        stroke: #555555;
+        stroke-width: 0.05;
+    }
+
+    .hitTarget {
+        fill: none;
+        pointer-events: fill;
+    }
+
+    #pieces {
+        pointer-events: none;
+    }
+
+    #pieces > use.moveable {
+        filter: drop-shadow(0 0 0.05px gold) drop-shadow(0 0 0.05px gold);
+    }
+}

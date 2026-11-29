@@ -6,5 +6,8 @@
     "games/starvethefox",
     "games/ur",
     "lambdas/gameAPI"
-  ]
+  ],
+  "devDependencies": {
+    "@parcel/transformer-inline-string": "^2.16.4"
+  }
 }

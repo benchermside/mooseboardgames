@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g stroke="#2b2522" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+    <!-- wool -->
+    <path fill="#f4efe2" d="M50.00,10.00 A9.35,9.35 0 0 1 67.36,13.96 A9.35,9.35 0 0 1 81.27,25.06 A9.35,9.35 0 0 1 89.00,41.10 A9.35,9.35 0 0 1 89.00,58.90 A9.35,9.35 0 0 1 81.27,74.94 A9.35,9.35 0 0 1 67.36,86.04 A9.35,9.35 0 0 1 50.00,90.00 A9.35,9.35 0 0 1 32.64,86.04 A9.35,9.35 0 0 1 18.73,74.94 A9.35,9.35 0 0 1 11.00,58.90 A9.35,9.35 0 0 1 11.00,41.10 A9.35,9.35 0 0 1 18.73,25.06 A9.35,9.35 0 0 1 32.64,13.96 A9.35,9.35 0 0 1 50.00,10.00 Z"/>
+    <!-- ears -->
+    <ellipse cx="26" cy="47" rx="10" ry="4.5" fill="#3b3633" transform="rotate(18 26 47)"/>
+    <ellipse cx="74" cy="47" rx="10" ry="4.5" fill="#3b3633" transform="rotate(-18 74 47)"/>
+    <!-- face -->
+    <path fill="#3b3633" d="M33,38 C33,60 40,80 50,80 C60,80 67,60 67,38 Z"/>
+    <!-- forehead tuft -->
+    <path fill="#f4efe2" stroke="none" d="M30,30 L30,44 A4.75,4.75 0 0 0 39.5,44 A4.75,4.75 0 0 0 50,45 A4.75,4.75 0 0 0 60.5,44 A4.75,4.75 0 0 0 70,44 L70,30 Z"/>
+    <path fill="none" d="M30,44 A4.75,4.75 0 0 0 39.5,44 A4.75,4.75 0 0 0 50,45 A4.75,4.75 0 0 0 60.5,44 A4.75,4.75 0 0 0 70,44"/>
+  </g>
+  <!-- eyes -->
+  <circle cx="42.5" cy="56" r="3" fill="#ffffff"/>
+  <circle cx="57.5" cy="56" r="3" fill="#ffffff"/>
+  <circle cx="42.5" cy="56.5" r="1.6" fill="#1a1614"/>
+  <circle cx="57.5" cy="56.5" r="1.6" fill="#1a1614"/>
+  <!-- nose and mouth -->
+  <path fill="none" stroke="#a89c94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M46,70 Q50,73 54,70 M50,72 L50,75"/>
+</svg>
