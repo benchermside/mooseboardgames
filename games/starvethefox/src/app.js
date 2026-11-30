@@ -61,6 +61,8 @@ class StarveTheFoxClient {
             return `<circle class="space" data-id="${spaceId}" cx="${x}.5" cy="${y}.5" r="0.2"/>`
         });
 
+        const fence = ``;
+
         const hitTargets = Array.from(allSpaces, spaceId => {
             let x = spaceId[0];
             let y = spaceId[1];
@@ -71,9 +73,14 @@ class StarveTheFoxClient {
 
         this.rootElem.innerHTML =
             `<svg class="board" viewBox="0 0 7 7">` +
-            `${defs}${lines.join("")}${spaces.join("")}${hitTargets.join("")}` +
-            `<g id="pieces"><use href="#fox" x="3.0" y="3.0" width="0.8" height="0.8"/></g>` +
-            `</svg><p id="gameover"></p>`
+            `${defs}` +
+            `${lines.join("")}` +
+            `${spaces.join("")}` +
+            `<rect class="fence" x="2.05" y="0.05" width="2.9" height="2.9"/>` +
+            `${hitTargets.join("")}` +
+            `<g id="pieces"></g>` +
+            `</svg>` +
+            `<p id="gameover"></p>`
     }
 
     /** Called after every state change to update the rendering of the board. */
