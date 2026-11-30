@@ -1,1 +1,4 @@
 Improve the interface for creating an open game.
+Allow players to go back to the lobby as soon as the game is over.
+When website loads, start on the login page.
+
