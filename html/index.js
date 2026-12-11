@@ -147,6 +147,26 @@ async function leaveGame() {
 
 
 /**
+ * Delete the game whose lobby is showing (only its owner can), which also
+ * stops its game server. If that works, go back to a refreshed list of open
+ * games; otherwise stay in the lobby and say why.
+ */
+async function deleteGame() {
+    const errorMessageElem = document.getElementById("leave-game-error-message");
+    const openGame = lobbyState.selectedOpenGame;
+    const response = await deleteOpenGame(openGame.open_game_id);
+    if (!response.ok) {
+        errorMessageElem.textContent = `Could not delete game: ${response.body?.error ?? response.status}`;
+        return;
+    }
+    errorMessageElem.textContent = "";
+    stopCheckingMatch();
+    lobbyState.selectedOpenGame = null;
+    showViewGamesLobby();
+}
+
+
+/**
  * Log in through the API with the username and password from the login
  * screen. If that works (the API sets the login cookie), go to the list of
  * open games; otherwise stay on the login screen and say why.
@@ -306,6 +326,12 @@ function showStartingGameLobby(openGame) {
     }
     document.getElementById("player-views").replaceChildren(...players.map(makePlayerViewElement));
 
+    // The owner can't leave their own game, only delete it.
+    const isOwner = openGame.owner_user_id === lobbyState.currentUser;
+    document.getElementById("leave-open-game-button").hidden = isOwner;
+    document.getElementById("delete-open-game-button").hidden = !isOwner;
+    document.getElementById("leave-game-error-message").textContent = "";
+
     // Swap the display
     showTopElement("starting-game-lobby");
 
@@ -376,6 +402,7 @@ async function startUpPage(){
     document.getElementById("create-account-button").addEventListener("click", signUpUser);
     document.getElementById("log-out-button").addEventListener("click", logOutUser);
     document.getElementById("leave-open-game-button").addEventListener("click", leaveGame);
+    document.getElementById("delete-open-game-button").addEventListener("click", deleteGame);
     document.getElementById("create-game-button").addEventListener("click", createGame);
     document.getElementById("create-game-name").replaceChildren(
     ...GAMES.map(game => new Option(game.displayName, game.name)));

@@ -1,4 +1,8 @@
 Improve the interface for creating an open game.
 Allow players to go back to the lobby as soon as the game is over.
-When website loads, start on the login page.
+Make lobby refresh regularly.
+Add refresh button to the lobby.
+Make players in a game refresh regularly(might already be happening, check first)
+When the owner deletes an open game, send the other players in its lobby back to the list of open games.
+Ask the owner to confirm before deleting an open game.
 
