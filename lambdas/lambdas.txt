@@ -81,6 +81,16 @@ get match connection
             player_id   (body) [your seat: "0", "1", ...]
             credentials (body) [your seat's secret, for boardgame.io]
 
+get my game
+    PATH: /my-game
+    VERB: GET
+    DESCRIPTION: the open game you've joined that hasn't ended (waiting for
+        players, starting up, or IN_PROGRESS), so the lobby can take you back to it.
+    INPUT:
+        session cookie (header) [must be logged in]
+    OUTPUT:
+        open_game (body) [an open-game object, or null if you aren't in a game]
+
 
 get online friends
 

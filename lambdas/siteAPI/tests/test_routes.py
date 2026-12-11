@@ -416,3 +416,34 @@ def test_only_the_owner_can_cancel(dynamodb, launching):
 
 def test_deleting_a_missing_open_game_is_a_bad_request(dynamodb):
     assert _delete("og_nope")["statusCode"] == 400
+
+
+def _my_game(user: str) -> dict | None:
+    result = lambda_handler(_event("GET", "/my-game", user=user), None)
+    assert result["statusCode"] == 200, result["body"]
+    return json.loads(result["body"])["open_game"]
+
+
+def test_my_game_is_none_when_not_in_a_game(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", "LAUNCHING")
+    assert _my_game("u_2") is None
+
+
+@pytest.mark.parametrize("status", ["CREATED", "LAUNCHING", "READY", "IN_PROGRESS"])
+def test_my_game_finds_a_game_that_has_not_ended(dynamodb, status):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])
+    _put_match(dynamodb, "og_1", status)
+    assert _my_game("u_2")["open_game_id"] == "og_1"
+
+
+@pytest.mark.parametrize("status", ["ENDED", "ABANDONED", "CANCELLED", "ABORTED"])
+def test_my_game_skips_a_game_that_is_over(dynamodb, status):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    _put_match(dynamodb, "og_1", status)
+    assert _my_game(OWNER) is None
+
+
+def test_my_game_needs_a_login(dynamodb):
+    result = lambda_handler(_event("GET", "/my-game", user=None), None)
+    assert result["statusCode"] == 401

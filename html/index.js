@@ -163,7 +163,7 @@ async function logInUser() {
     errorMessageElem.textContent = "";
     passwordElem.value = ""; // a security measure
     lobbyState.currentUser = response.body.user_id;
-    showViewGamesLobby();
+    showHomeScreen();
 }
 
 
@@ -237,6 +237,22 @@ function makePlayerViewElement(player) {
     const elementElem = templateElem.content.firstElementChild.cloneNode(true);
     elementElem.textContent = player;
     return elementElem;
+}
+
+
+/**
+ * Show where a logged-in user belongs: the lobby of the game they've joined if
+ * it hasn't ended (checkMatch then takes them on to the game page once it's
+ * running), and otherwise the list of open games.
+ */
+async function showHomeScreen() {
+    const response = await getMyGame();
+    if (response.ok && response.body.open_game !== null) {
+        showStartingGameLobby(withParsedSettings(response.body.open_game));
+    } else {
+        // Can't tell (an error) or not in a game: the list is the safe place.
+        showViewGamesLobby();
+    }
 }
 
 
@@ -365,8 +381,8 @@ async function startUpPage(){
     ...GAMES.map(game => new Option(game.displayName, game.name)));
     const loginCheck = await checkLogin();
     if (loginCheck.ok){
-        showViewGamesLobby();
         lobbyState.currentUser = loginCheck.body.user_id;
+        showHomeScreen();
     } else {
         showLoginScreen();
     }

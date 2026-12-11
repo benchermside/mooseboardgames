@@ -41,6 +41,29 @@ def get_open_games(event: dict, path_params: dict) -> dict:
     return _ok(body)
 
 
+# Match statuses where a player who joined the game still belongs in it, so
+# the lobby should take them back there.
+_STILL_PLAYING = _NOT_STARTED | {"IN_PROGRESS"}
+
+
+def get_my_game(event: dict, path_params: dict) -> dict:
+    """The open game this user has joined that hasn't ended yet (waiting for
+    players, starting up, or being played), or null if there isn't one."""
+    user_id = authenticate_request(event)
+    # FIXME will need pagination, like get_open_games, or an index on players.
+    response = get_connection().scan(
+        TableName=OPEN_GAMES_TABLE_NAME,
+        FilterExpression="contains(joined_users, :uid)",
+        ExpressionAttributeValues={":uid": {"S": user_id}},
+    )
+    my_games = [DDB_dict_to_json(x) for x in response["Items"]]
+    # The match ID is the open game's ID.
+    statuses = get_match_statuses([g["open_game_id"] for g in my_games])
+    current = [g for g in my_games if statuses.get(g["open_game_id"]) in _STILL_PLAYING]
+    # A player should only be in one game at a time; if not, pick any one.
+    return _ok({"open_game": current[0] if current else None})
+
+
 def create_open_game(event: dict, path_params: dict) -> dict:
     dynamodb = get_connection()
     user_id = authenticate_request(event)

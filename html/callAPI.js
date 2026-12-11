@@ -139,6 +139,18 @@ async function getMatchConnection(openGameId) {
 
 
 /**
+ * Get the open game you've joined that hasn't ended yet: waiting for players,
+ * starting up, or being played.
+ *
+ * On success body is {open_game}, where open_game is an open-game object (like
+ * getOpenGames returns), or null if you aren't in a game.
+ */
+async function getMyGame() {
+    return await callAPI("GET", "/my-game");
+}
+
+
+/**
  * Log in to an existing account.
  *
  * On success body is {user_id} and the API sets the session cookie. A wrong
