@@ -34,6 +34,11 @@ ALLOWED_ORIGINS = os.environ.get(
     "ALLOWED_ORIGINS", "http://localhost:8080,http://127.0.0.1:8080"
 ).split(",")
 
+# The Runtime Interface Emulator handles one invocation at a time, and crashes
+# (taking the lambda container down) if a second arrives while one is running.
+# Real AWS would start another instance instead; here, requests take turns.
+LAMBDA_LOCK = threading.Lock()
+
 
 class SiteHandler(SimpleHTTPRequestHandler):
     """Static files, never cached, so a browser refresh always shows edits."""
@@ -135,7 +140,7 @@ class ApiHandler(BaseHTTPRequestHandler):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=330) as response:
+            with LAMBDA_LOCK, urllib.request.urlopen(request, timeout=330) as response:
                 result = json.loads(response.read() or b"null")
         except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
             print(f"gateway: could not reach the Lambda at {LAMBDA_URL}: {exc}")

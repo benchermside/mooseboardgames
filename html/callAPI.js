@@ -177,3 +177,12 @@ async function signUp(username, email, password) {
 async function logOut() {
     return await callAPI("POST", "/account-logout");
 }
+
+/**
+ * checks if you are correctly logged in.
+ * 
+ * On success body is {"user_id": user_id}.
+ */
+async function validateLogin() {
+    return await callAPI("GET", "/validate-login");
+}

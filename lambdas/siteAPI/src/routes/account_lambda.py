@@ -4,8 +4,10 @@ import secrets
 import time
 
 from db import get_connection, json_to_DDB_dict, DDB_dict_to_json
-from http_utils import parse_json_body, require_fields, BadRequest, Unauthorized
-from routes.account_util import hash_password, verify_password, create_session, create_session_cookie
+from http_utils import (parse_json_body, require_fields, authenticate_request, read_cookie_id,
+                        BadRequest, Unauthorized)
+from routes.account_util import (hash_password, verify_password, create_session, delete_session,
+                                 create_session_cookie, clear_session_cookie)
 from util import create_id
 
 USERS_TABLE_NAME = "mooseboardgames-user-dev"
@@ -128,5 +130,17 @@ def login(event: dict, path_params: dict) -> dict:
 
 
 def logout(event: dict, path_params: dict) -> dict:
-    # TODO: invalidate cookie
-    return _ok({"message": "logged out"})
+    """End the session in the request's cookie and tell the browser to delete
+    the cookie. Succeeds even with no cookie, or one whose session is already
+    gone or expired, so a stale cookie always gets cleared."""
+    session_id = read_cookie_id(event)
+    if session_id:
+        delete_session(session_id)
+    return _ok(
+        {"message": "logged out"},
+        headers={"Set-Cookie": clear_session_cookie()},
+    )
+
+def validate_login(event: dict, path_params: dict) -> dict:
+    user_id = authenticate_request(event)
+    return _ok({"user_id": user_id})

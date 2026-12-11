@@ -24,6 +24,7 @@ _ROUTES: dict[tuple[str, str], Callable] = {
     ("POST",   "/account-login"):             account_lambda.login,
     ("POST",   "/account-signup"):            account_lambda.create_user,
     ("POST",   "/account-logout"):            account_lambda.logout,
+    ("GET",    "/validate-login"):             account_lambda.validate_login,
     ("POST",   "/start-session"):             session.start_session,
 }
 

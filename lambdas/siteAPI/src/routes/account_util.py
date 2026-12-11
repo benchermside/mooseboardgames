@@ -39,7 +39,23 @@ def create_session(user_id: str) -> str:
     return session_id
 
 
+def delete_session(session_id: str) -> None:
+    """Delete the session row for session_id. Does nothing if there isn't one."""
+    get_connection().delete_item(
+        TableName=SESSION_TABLE_NAME,
+        Key={"session_id": {"S": session_id}},
+    )
+
+
 def create_session_cookie(session_id: str) -> str:
     """Return the Set-Cookie header value that hands session_id to the browser."""
     return (f"{COOKIE_NAME}={session_id}; Max-Age={SESSION_DURATION_SECONDS}; "
             f"HttpOnly; Secure; SameSite=Strict; Path=/")
+
+
+def clear_session_cookie() -> str:
+    """Return the Set-Cookie header value that makes the browser delete the
+    session cookie (JavaScript can't, since the cookie is HttpOnly). The
+    attributes must match create_session_cookie's, or the browser treats it as
+    a different cookie and keeps the original."""
+    return f"{COOKIE_NAME}=; Max-Age=0; HttpOnly; Secure; SameSite=Strict; Path=/"

@@ -1,29 +1,52 @@
 import {Client} from 'boardgame.io/client';
 import {StarveTheFox, allSpaces, forwardConnections, isValidTarget} from './game';
 import {SocketIO} from 'boardgame.io/multiplayer'
+import {siteMatchFromUrl, watchMatch} from '../../shared/siteMatch';
 import foxSvg from 'bundle-text:../images/fox.svg';
 import sheepSvg from 'bundle-text:../images/sheep.svg';
 
-// http://localhost:1235/?player=0   <-- the "fox".
-// http://localhost:1235/?player=1   <-- the "sheep".
-const params = new URLSearchParams(window.location.search);
-const playerID = params.get("player");   // "0", "1", or null
+// Each seat's side, by player ID.
+const SIDES = {"0": "fox", "1": "sheep"};
 
 /**
  * Client object for the StarveTheFox game.
  */
 class StarveTheFoxClient {
-    constructor(rootElem, { playerID } = {}) {
+    constructor(rootElem, { matchID, playerID, credentials, multiplayer }) {
         this.client = Client({
             game: StarveTheFox,
-            multiplayer: SocketIO({server: 'localhost:8001'}),
-            playerID
+            multiplayer,
+            matchID,
+            playerID,
+            credentials,
         });
         this.client.start();
         this.rootElem = rootElem;
         this.createBoard();
         this.attachListeners();
         this.client.subscribe(state => this.update(state));
+        if (matchID) {
+            watchMatch(this.client, matchID, change => this.showConnection(change));
+        }
+    }
+
+    /** Show how the connection to a site-hosted match stands (design T16). */
+    showConnection(change) {
+        const banner = this.rootElem.querySelector(".connectionBanner");
+        banner.replaceChildren();
+        banner.hidden = change.state === "connected";
+        if (change.state === "connecting") {
+            banner.textContent = change.reconnecting
+                ? "Lost the connection to the game. Reconnecting…"
+                : "Connecting to the game…";
+        } else if (change.state === "over") {
+            banner.append(change.message + " ");
+            const lobbyLink = document.createElement("a");
+            lobbyLink.href = "/";
+            lobbyLink.textContent = "Back to the lobby";
+            banner.append(lobbyLink);
+            this.rootElem.querySelector("svg.board").classList.add("match-over");
+        }
     }
 
     /** Called once at the start to make the spaces clickable. */
@@ -71,7 +94,13 @@ class StarveTheFoxClient {
 
         const defs = `<defs><symbol id="fox">${foxSvg}</symbol><symbol id="sheep">${sheepSvg}</symbol></defs>`;
 
+        // Seats are given out by the lobby, so say which side this player is.
+        const side = SIDES[this.client.playerID];
+        const sideText = side === undefined ? "" : `You are the ${side}.`;
+
         this.rootElem.innerHTML =
+            `<p class="connectionBanner" hidden></p>` +
+            `<p class="side">${sideText}</p>` +
             `<svg class="board" viewBox="0 0 7 7">` +
             `${defs}` +
             `${lines.join("")}` +
@@ -109,14 +138,48 @@ class StarveTheFoxClient {
         });
         this.rootElem.querySelector("#pieces").innerHTML = piecesSvg.join("");
         if (state.ctx.gameover !== undefined) {
-            const winner = state.ctx.gameover.winner;
-            const winnerText = winner === "0" ? "Foxes win" : (winner === "1" ? "Sheep win" : "Draw");
             const gameoverElem = this.rootElem.querySelector("#gameover");
-            gameoverElem.innerText = `Game Over - ${winnerText}`;
+            gameoverElem.innerText = `Game Over - ${this.winnerText(state.ctx.gameover.winner)}`;
         }
+    }
+
+    /** What to say about who won: winner is "0" (fox), "1" (sheep) or null (draw). */
+    winnerText(winner) {
+        if (winner === null || winner === undefined) {
+            return "Draw";
+        }
+        const sideText = winner === "0" ? "Foxes win" : "Sheep win";
+        const me = this.client.playerID;
+        if (SIDES[me] === undefined) {
+            return sideText;  // watching, not playing
+        }
+        return `${sideText}. ${winner === me ? "You win!" : "You lose."}`;
     }
 }
 
 
+/**
+ * How to connect, from the page's URL.
+ *
+ * On the site, the lobby sends each player here with the match in the URL's
+ * fragment (see siteMatchFromUrl in games/shared/siteMatch.js).
+ *
+ * Without that, it's local testing with `npm run play`, against the
+ * stand-alone server on port 8001:
+ *   http://localhost:1235/?player=0   <-- the "fox".
+ *   http://localhost:1235/?player=1   <-- the "sheep".
+ */
+function connectionSettings() {
+    const siteMatch = siteMatchFromUrl();
+    if (siteMatch) {
+        return siteMatch;
+    }
+    const params = new URLSearchParams(window.location.search);
+    return {
+        playerID: params.get("player"),   // "0", "1", or null
+        multiplayer: SocketIO({server: 'localhost:8001'}),
+    };
+}
+
 const appElement = document.getElementById('app');
-const app = new StarveTheFoxClient(appElement, { playerID: playerID });
+const app = new StarveTheFoxClient(appElement, connectionSettings());

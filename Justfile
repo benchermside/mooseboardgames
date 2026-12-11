@@ -3,6 +3,9 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 site_api := "lambdas/siteAPI"
 site_api_function_name := "mooseboardgames-siteAPI-dev"
 compose := "docker compose -f local/compose.yaml"
+# Games whose pages deploy-site builds and uploads, by folder under games/
+# (also each game's name and page URL: /games/<name>/).
+site_games := "ur starveTheFox"
 
 # List just commands
 default:
@@ -20,7 +23,7 @@ down:
 db-reset:
     {{compose}} run --rm db-init python local_db.py --reset
 
-# Play a game locally against yourself: `just play ur` or `just play starvethefox` (Ctrl+C to stop)
+# Play a game locally against yourself: `just play ur` or `just play starveTheFox` (Ctrl+C to stop)
 play game:
     npm run play -w games/{{game}}
 
@@ -40,9 +43,8 @@ deploy: build
 
 # Upload the site: html/ (the lobby page) and each game's page under /games/<name>/, then clear CloudFront's cached copies. env: dev
 deploy-site env="dev":
-    if (Test-Path games/ur/dist) { Remove-Item games/ur/dist -Recurse -Force }
-    npm run build -w games/ur
-    $site = (terraform -chdir=infra/envs/{{env}} output -json site | ConvertFrom-Json); $bucket = "s3://$($site.site_bucket)"; aws s3 sync html/ $bucket --delete --exclude "games/*"; if ($LASTEXITCODE -eq 0) { aws s3 sync games/ur/dist "$bucket/games/ur" --delete --exclude "*.map" }; if ($LASTEXITCODE -eq 0) { aws cloudfront create-invalidation --distribution-id $site.site_distribution_id --paths "/*" --query "Invalidation.Id" --output text }
+    $ErrorActionPreference = "Stop"; foreach ($game in "{{site_games}}".Split(" ")) { if (Test-Path games/$game/dist) { Remove-Item games/$game/dist -Recurse -Force }; npm run build -w games/$game; if ($LASTEXITCODE -ne 0) { exit 1 } }
+    $site = (terraform -chdir=infra/envs/{{env}} output -json site | ConvertFrom-Json); $bucket = "s3://$($site.site_bucket)"; aws s3 sync html/ $bucket --delete --exclude "games/*"; if ($LASTEXITCODE -ne 0) { exit 1 }; foreach ($game in "{{site_games}}".Split(" ")) { aws s3 sync games/$game/dist "$bucket/games/$game" --delete --exclude "*.map"; if ($LASTEXITCODE -ne 0) { exit 1 } }; aws cloudfront create-invalidation --distribution-id $site.site_distribution_id --paths "/*" --query "Invalidation.Id" --output text
 
 # Show what Terraform would change in AWS (changes nothing). env: dev
 infra-plan env="dev":

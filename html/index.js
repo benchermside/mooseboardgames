@@ -20,6 +20,7 @@ let lobbyState = {
 // the game server (game-server/src/games.js) and the /games/<name>/ page use.
 const GAMES = [
     {name: "ur", displayName: "Ur", playerCount: 2},
+    {name: "starveTheFox", displayName: "Starve the Fox", playerCount: 2},
 ];
 
 // How often the lobby asks whether the match can start.
@@ -194,8 +195,12 @@ async function signUpUser() {
  * nowhere else sensible to go.
  */
 async function logOutUser() {
-    // FIXME: Should call the logOut function on the server, which can delete the cookie
-    //  (javascript isn't allowed to mess with the cookie directly).
+    try {
+        await logOut();
+    } catch (exc) {
+        // A network failure shouldn't stop the user from reaching the login screen.
+        console.error("Log out failed:", exc);
+    }
     lobbyState.currentUser = null;
     showLoginScreen();
 }
@@ -210,8 +215,8 @@ function showTopElement(elementName) {
         lobbyState.selectedOpenGame = null;
     }
     document.getElementById("login-screen").hidden = true;
-    document.getElementById("starting-game-lobby").hidden = true;
     document.getElementById("view-games-lobby").hidden = true;
+    document.getElementById("starting-game-lobby").hidden = true;
     document.getElementById(elementName).hidden = false;
 }
 
@@ -325,6 +330,9 @@ async function checkMatch() {
     lobbyState.matchCheckTimer = setTimeout(checkMatch, MATCH_CHECK_INTERVAL_MS);
 }
 
+async function checkLogin() {
+    return await validateLogin();
+}
 
 /** Stop asking whether a match can start. */
 function stopCheckingMatch() {
@@ -347,15 +355,23 @@ function gamePageUrl(gameName, connection) {
     return `/games/${encodeURIComponent(gameName)}/index.html#${fragment}`;
 }
 
+async function startUpPage(){
+    document.getElementById("login-button").addEventListener("click", logInUser);
+    document.getElementById("create-account-button").addEventListener("click", signUpUser);
+    document.getElementById("log-out-button").addEventListener("click", logOutUser);
+    document.getElementById("leave-open-game-button").addEventListener("click", leaveGame);
+    document.getElementById("create-game-button").addEventListener("click", createGame);
+    document.getElementById("create-game-name").replaceChildren(
+    ...GAMES.map(game => new Option(game.displayName, game.name)));
+    const loginCheck = await checkLogin();
+    if (loginCheck.ok){
+        showViewGamesLobby();
+        lobbyState.currentUser = loginCheck.body.user_id;
+    } else {
+        showLoginScreen();
+    }
+}
 
 // ====== Initial Setup Actions ======
 
-
-document.getElementById("login-button").addEventListener("click", logInUser);
-document.getElementById("create-account-button").addEventListener("click", signUpUser);
-document.getElementById("log-out-button").addEventListener("click", logOutUser);
-document.getElementById("leave-open-game-button").addEventListener("click", leaveGame);
-document.getElementById("create-game-button").addEventListener("click", createGame);
-document.getElementById("create-game-name").replaceChildren(
-    ...GAMES.map(game => new Option(game.displayName, game.name)));
-showViewGamesLobby();
+startUpPage()

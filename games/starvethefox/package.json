@@ -16,7 +16,7 @@
     "start": "parcel index.html --port 1235",
     "serve": "node --watch src/server.js",
     "play": "concurrently --kill-others-on-fail -n server,client,browser \"npm:serve\" \"npm:start\" \"wait-on http://localhost:1235 && open-cli http://localhost:1235/?player=0 && open-cli http://localhost:1235/?player=1\"",
-    "build": "parcel build index.html --public-url /games/starvethefox/"
+    "build": "parcel build index.html --public-url /games/starveTheFox/"
   },
   "browserslist": "defaults and supports async-functions"
 }

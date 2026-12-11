@@ -131,9 +131,18 @@ log out
     VERB: POST
     DESCRIPTION: logs you out of your account, ending your login cookie and your session.
     INPUT:
-        cookie_id
-        session_id
+        session cookie (optional: succeeds even if missing or expired)
+    OUTPUT:
+        clears the session cookie
 
+validate login
+    PATH: /validate-login
+    VERB: GET
+    DESCRIPTION: returns your user_id if session cookie is valid, otherwise gives an error.
+    INPUT
+        session cookie
+    OUTPUT
+        user_id
 
 ==== Lambdas that are not part of the site API ====
 

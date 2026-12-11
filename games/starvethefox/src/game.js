@@ -3,7 +3,9 @@ import { INVALID_MOVE } from 'boardgame.io/dist/cjs/core.js';
 
 export const StarveTheFox = {
 
-    name: "StarveTheFox",
+    // Also the folder name (games/starveTheFox/) and the page URL
+    // (/games/starveTheFox/), which the lobby builds from it.
+    name: "starveTheFox",
 
     setup: () => ({
         board: buildStartingBoard(), // maps spaceId to "F", "S", or "."

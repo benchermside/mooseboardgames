@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(docker compose -f local/compose.yaml ps -a)",
+      "PowerShell(docker compose -f local/compose.yaml logs --tail 40 --no-color lambda gateway)"
+    ]
+  }
+}

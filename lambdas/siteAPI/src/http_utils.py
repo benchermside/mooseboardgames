@@ -59,7 +59,7 @@ def require_fields(body: dict, *fields: str) -> None:
         raise BadRequest(f"Missing required field(s): {', '.join(missing)}")
 
 
-def _read_cookie_id(event: dict) -> str | None:
+def read_cookie_id(event: dict) -> str | None:
     """Pull our session cookie's value out of a Lambda proxy (v2.0) event.
 
     Payload format 2.0 delivers cookies as a list of "name=value" strings in
@@ -86,7 +86,7 @@ def authenticate_request(event: dict) -> str:
     table, and confirms it exists and has not expired. Raises Unauthorized on any
     failure so lambda_handler can return a 401.
     """
-    session_id = _read_cookie_id(event)
+    session_id = read_cookie_id(event)
     if not session_id:
         raise Unauthorized("No session cookie provided.")
 
