@@ -447,3 +447,27 @@ def test_my_game_skips_a_game_that_is_over(dynamodb, status):
 def test_my_game_needs_a_login(dynamodb):
     result = lambda_handler(_event("GET", "/my-game", user=None), None)
     assert result["statusCode"] == 401
+
+
+def _put_user(dynamodb, user_id: str, username: str) -> None:
+    from routes.account_lambda import USERS_TABLE_NAME
+    dynamodb.put_item(
+        TableName=USERS_TABLE_NAME,
+        Item={"user_id": {"S": user_id}, "username": {"S": username}},
+    )
+
+
+def test_open_games_include_the_players_usernames(dynamodb):
+    _put_user(dynamodb, OWNER, "tom")
+    _put_user(dynamodb, "u_2", "Moose Fan")
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])
+    _put_match(dynamodb, "og_1", "LAUNCHING")
+    games = json.loads(lambda_handler(_event("GET", "/open-games"), None)["body"])
+    assert games[0]["usernames"] == {OWNER: "tom", "u_2": "Moose Fan"}
+
+
+def test_my_game_includes_the_players_usernames(dynamodb):
+    _put_user(dynamodb, OWNER, "tom")
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])  # u_2 has no user record
+    _put_match(dynamodb, "og_1", "READY")
+    assert _my_game(OWNER)["usernames"] == {OWNER: "tom"}

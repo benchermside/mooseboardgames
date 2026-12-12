@@ -320,7 +320,8 @@ function showStartingGameLobby(openGame) {
     startingGameLobbyElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
 
     // One slot per joined user, then "not joined" slots up to playerCount.
-    const players = [...openGame.joined_users];
+    // Show each player's username; fall back to the ID if the API has no name.
+    const players = openGame.joined_users.map(userId => openGame.usernames?.[userId] ?? userId);
     while (players.length < openGame.parsed_settings.playerCount) {
         players.push("not joined");
     }

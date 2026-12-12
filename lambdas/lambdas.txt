@@ -12,7 +12,7 @@ get open games
     DESCRIPTION: gets the list of open games including settings
     INPUT:
     OUTPUT:
-        list of games (json)
+        list of games (json) [each also has usernames: user_id -> username for its joined_users]
 
 create open game
     PATH: /open-games

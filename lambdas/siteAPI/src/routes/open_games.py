@@ -4,6 +4,7 @@ from db import get_connection, extract_from_type_dict, extract_from_type_list, D
 from http_utils import authenticate_request, parse_json_body, BadRequest, Unauthorized
 from util import create_id
 from game_launcher import cancel_match, create_match, get_match, get_match_statuses
+from routes.account_lambda import USERS_TABLE_NAME
 
 OPEN_GAMES_TABLE_NAME = "mooseboardgames-open_games-dev"
 
@@ -28,6 +29,36 @@ def _player_count(settings: str) -> int:
     return player_count
 
 
+def _get_usernames(user_ids: list[str]) -> dict[str, str]:
+    """The username of each of these users, by user ID. Users that have no
+    record are left out."""
+    dynamodb = get_connection()
+    usernames = {}
+    # BatchGetItem takes at most 100 keys per call.
+    for start in range(0, len(user_ids), 100):
+        request = {
+            USERS_TABLE_NAME: {
+                "Keys": [{"user_id": {"S": u}} for u in user_ids[start:start + 100]],
+                "ProjectionExpression": "user_id, username",
+            }
+        }
+        while request:
+            response = dynamodb.batch_get_item(RequestItems=request)
+            for item in response["Responses"].get(USERS_TABLE_NAME, []):
+                usernames[item["user_id"]["S"]] = item["username"]["S"]
+            request = response.get("UnprocessedKeys")
+    return usernames
+
+
+def _add_usernames(open_games: list[dict]) -> None:
+    """Give each open game a usernames field: user ID -> username for each of
+    its joined_users, so the lobby can show names rather than IDs."""
+    user_ids = sorted({u for g in open_games for u in g["joined_users"]})
+    usernames = _get_usernames(user_ids)
+    for g in open_games:
+        g["usernames"] = {u: usernames[u] for u in g["joined_users"] if u in usernames}
+
+
 def get_open_games(event: dict, path_params: dict) -> dict:
     dynamodb = get_connection()
     # FIXME will need pagination (limitin the number of records that are read)
@@ -38,6 +69,7 @@ def get_open_games(event: dict, path_params: dict) -> dict:
     # The match ID is the open game's ID.
     statuses = get_match_statuses([g["open_game_id"] for g in open_games])
     body = [g for g in open_games if statuses.get(g["open_game_id"]) in _NOT_STARTED]
+    _add_usernames(body)
     return _ok(body)
 
 
@@ -61,7 +93,10 @@ def get_my_game(event: dict, path_params: dict) -> dict:
     statuses = get_match_statuses([g["open_game_id"] for g in my_games])
     current = [g for g in my_games if statuses.get(g["open_game_id"]) in _STILL_PLAYING]
     # A player should only be in one game at a time; if not, pick any one.
-    return _ok({"open_game": current[0] if current else None})
+    my_game = current[0] if current else None
+    if my_game is not None:
+        _add_usernames([my_game])
+    return _ok({"open_game": my_game})
 
 
 def create_open_game(event: dict, path_params: dict) -> dict:
