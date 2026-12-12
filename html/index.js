@@ -45,6 +45,28 @@ function gameDisplayName(openGame) {
 
 
 /**
+ * The usernames of the players who have joined an open game. Falls back to a
+ * player's user ID if the API didn't send their name.
+ */
+function playerNames(openGame) {
+    return openGame.joined_users.map(userId => openGame.usernames?.[userId] ?? userId);
+}
+
+
+/**
+ * What to show in each of an open game's seats: the joined players' usernames,
+ * then "not joined" for each seat still open. openGame needs parsed_settings.
+ */
+function playerSlots(openGame) {
+    const slots = playerNames(openGame);
+    while (slots.length < openGame.parsed_settings.playerCount) {
+        slots.push("not joined");
+    }
+    return slots;
+}
+
+
+/**
  * Return a copy of an open game from the API with a parsed_settings field
  * added. The API sends settings as a JSON-encoded string; parsed_settings is
  * that string decoded.
@@ -249,8 +271,9 @@ function showLoginScreen() {
 }
 
 /**
- * Build the element for one player slot in the lobby, from the
- * player-view-template in index.html. text is what to show in it.
+ * Build the element for one player, from the player-view-template in
+ * index.html: a slot in a game's lobby, or a name in the list of open games.
+ * player is the text to show in it.
  */
 function makePlayerViewElement(player) {
     const templateElem = document.getElementById("player-view-template");
@@ -306,6 +329,8 @@ function makeOpenGameElement(openGame) {
     const playerCount = openGame.parsed_settings.playerCount;
     elementElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
     elementElem.querySelector(".player-count").textContent = `${joinedCount} of ${playerCount} Players`;
+    elementElem.querySelector(".player-views").replaceChildren(
+        ...playerSlots(openGame).map(makePlayerViewElement));
     elementElem.querySelector("button").addEventListener("click", () => joinGame(openGame));
     return elementElem;
 }
@@ -319,13 +344,8 @@ function showStartingGameLobby(openGame) {
     const startingGameLobbyElem = document.getElementById("starting-game-lobby");
     startingGameLobbyElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
 
-    // One slot per joined user, then "not joined" slots up to playerCount.
-    // Show each player's username; fall back to the ID if the API has no name.
-    const players = openGame.joined_users.map(userId => openGame.usernames?.[userId] ?? userId);
-    while (players.length < openGame.parsed_settings.playerCount) {
-        players.push("not joined");
-    }
-    document.getElementById("player-views").replaceChildren(...players.map(makePlayerViewElement));
+    document.getElementById("player-views").replaceChildren(
+        ...playerSlots(openGame).map(makePlayerViewElement));
 
     // The owner can't leave their own game, only delete it.
     const isOwner = openGame.owner_user_id === lobbyState.currentUser;
