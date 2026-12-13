@@ -7,17 +7,21 @@ export const StarveTheFox = {
     // (/games/starveTheFox/), which the lobby builds from it.
     name: "starveTheFox",
 
-    setup: () => ({
+    // setupData comes from the settings chosen when the game was created in
+    // the lobby, e.g. {hostRole: "fox"}. Without it (local play), the sides
+    // are picked at random.
+    setup: ({ random }, setupData) => ({
         board: buildStartingBoard(), // maps spaceId to "F", "S", or "."
         currentMoveStart: null, // null OR the spaceId where the lifted piece started
         prevProgressTurn: 0, // number of the last turn in which the game made progress
         moveablePieces: [], // a list of spaceIds which can move, for the current player
+        foxPlayer: chooseFoxPlayer(random, setupData), // the playerID ("0" or "1") playing the fox
     }),
 
     moves: {
         /** Lift one of your pieces (to place it elsewhere). */
         liftPiece: ({G, playerID}, spaceId) => {
-            const myPieceCode = pieceCode(playerID);
+            const myPieceCode = pieceCode(G, playerID);
             if (G.currentMoveStart !== null || G.board[spaceId] !== myPieceCode) {
                 return INVALID_MOVE;
             }
@@ -31,12 +35,12 @@ export const StarveTheFox = {
                 return INVALID_MOVE;
             }
             if (G.currentMoveStart === spaceId) { // cancel move
-                G.board[spaceId] = pieceCode(playerID);
+                G.board[spaceId] = pieceCode(G, playerID);
                 G.currentMoveStart = null;
             }
             const allowedMove = allowedMoveTo(G, playerID, spaceId);
             if (allowedMove !== null) { // complete a move
-                G.board[spaceId] = pieceCode(playerID);
+                G.board[spaceId] = pieceCode(G, playerID);
                 if (allowedMove.jumped !== null) {
                     G.board[allowedMove.jumped] = ".";
                     G.prevProgressTurn = ctx.turn; // jumping a sheep is progress
@@ -51,11 +55,17 @@ export const StarveTheFox = {
     },
 
     turn: {
+        // The fox always moves first, whichever seat is playing it.
+        order: {
+            first: ({ G, ctx }) => ctx.playOrder.indexOf(G.foxPlayer),
+            next: ({ ctx }) => (ctx.playOrderPos + 1) % ctx.numPlayers,
+        },
+
         onBegin: ({ G, ctx }) => {
             // When a player's turn begins, figure out which pieces can move. If
             // there is a fox that can't move at the beginning of its turn, it
             // gets captured!
-            const playerPieceCode = pieceCode(ctx.currentPlayer);
+            const playerPieceCode = pieceCode(G, ctx.currentPlayer);
             const moveablePieces = [];
             const foxesThatCannotMove = [];
             allSpaces.forEach(spaceId1 => {
@@ -90,7 +100,7 @@ export const StarveTheFox = {
         if (G.currentMoveStart === null) {
             // Sheep win if they fill the pen
             if (sheepPen.every(spaceId => G.board[spaceId] === "S")) {
-                return { winner: "1" };
+                return { winner: sheepPlayer(G) };
             }
 
             // Either side loses if it doesn't have enough pieces to win
@@ -105,10 +115,10 @@ export const StarveTheFox = {
                 }
             }
             if (foxCount < 1) {
-                return { winner: "1" };
+                return { winner: sheepPlayer(G) };
             }
             if (sheepCount < 9) {
-                return { winner: "0" };
+                return { winner: G.foxPlayer };
             }
 
             // It's a tie if we haven't made progress for 40 turns
@@ -119,10 +129,40 @@ export const StarveTheFox = {
     }
 }
 
-function pieceCode(playerID) {
-    switch(playerID) {
-        case "0": return "F";
-        case "1": return "S";
+/**
+ * Which playerID plays the fox, from the game's settings. The lobby always
+ * gives the game's host seat "0" (the seats go in the order players joined),
+ * so hostRole "fox" means "0" is the fox. "random", or no settings, picks one.
+ */
+function chooseFoxPlayer(random, setupData) {
+    switch (setupData?.hostRole) {
+        case "fox": return "0";
+        case "sheep": return "1";
+        default: return random.Number() < 0.5 ? "0" : "1";
+    }
+}
+
+/** The playerID playing the sheep. */
+export function sheepPlayer(G) {
+    return G.foxPlayer === "0" ? "1" : "0";
+}
+
+/** "fox" or "sheep": which side playerID is playing, or undefined if neither. */
+export function sideOf(G, playerID) {
+    if (playerID === G.foxPlayer) {
+        return "fox";
+    }
+    if (playerID === sheepPlayer(G)) {
+        return "sheep";
+    }
+    return undefined;
+}
+
+/** The piece code ("F" or "S") of the pieces playerID moves. */
+function pieceCode(G, playerID) {
+    switch (sideOf(G, playerID)) {
+        case "fox": return "F";
+        case "sheep": return "S";
         default: console.assert(false, "Invalid playerID"); return null;
     }
 }
@@ -139,7 +179,7 @@ function pieceCode(playerID) {
  */
 function legalMove(G, playerID, startSpaceId, endSpaceId) {
     // Sheep and Foxes move differently:
-    if (playerID === "0") { // Fox moving
+    if (playerID === G.foxPlayer) { // Fox moving
         // Must move to empty space
         if (G.board[endSpaceId] !== ".") {
             return null;

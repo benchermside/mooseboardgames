@@ -43,7 +43,7 @@ def _put_game(dynamodb, game_id: str, owner: str, joined: list[str], player_coun
             "open_game_id": {"S": game_id},
             "game_name": {"S": "CONNECT_4"},
             "settings": {"S": json.dumps({"playerCount": player_count})},
-            "joined_users": {"SS": joined},
+            "joined_users": {"L": [{"S": u} for u in joined]},
             "owner_user_id": {"S": owner},
         },
     )
@@ -269,7 +269,58 @@ def test_the_creator_is_the_owner_and_first_player(dynamodb):
     game_id = json.loads(result["body"])["open_game_id"]
     item = dynamodb.get_item(TableName=OPEN_GAMES_TABLE_NAME, Key={"open_game_id": {"S": game_id}})["Item"]
     assert item["owner_user_id"] == {"S": OWNER}
-    assert item["joined_users"] == {"SS": [OWNER]}
+    assert item["joined_users"] == {"L": [{"S": OWNER}]}
+
+
+def _joined(dynamodb, game_id: str) -> list[str]:
+    item = dynamodb.get_item(TableName=OPEN_GAMES_TABLE_NAME, Key={"open_game_id": {"S": game_id}})["Item"]
+    return [u["S"] for u in item["joined_users"]["L"]]
+
+
+def _join(game_id: str, user: str) -> str:
+    result = lambda_handler(_event("PUT", f"/open-games/{game_id}", user=user), None)
+    assert result["statusCode"] == 200, result["body"]
+    return json.loads(result["body"])["message"]
+
+
+def _leave(game_id: str, user: str) -> str:
+    result = lambda_handler(_event("PUT", f"/open-games/leave/{game_id}", user=user), None)
+    assert result["statusCode"] == 200, result["body"]
+    return json.loads(result["body"])["message"]
+
+
+def test_players_are_kept_in_the_order_they_joined(dynamodb):
+    # u_3 joins before u_2, the opposite of sorted order.
+    _put_game(dynamodb, "og_1", OWNER, [OWNER], player_count=3)
+    assert _join("og_1", "u_3") == "joined"
+    assert _join("og_1", "u_2") == "joined"
+    assert _joined(dynamodb, "og_1") == [OWNER, "u_3", "u_2"]
+
+
+def test_joining_twice_adds_the_player_once(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER], player_count=3)
+    assert _join("og_1", "u_2") == "joined"
+    assert _join("og_1", "u_2") == "alreadyInGame"
+    assert _joined(dynamodb, "og_1") == [OWNER, "u_2"]
+
+
+def test_leaving_keeps_everyone_elses_order(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_3", "u_2"], player_count=3)
+    assert _leave("og_1", "u_3") == "left"
+    assert _joined(dynamodb, "og_1") == [OWNER, "u_2"]
+
+
+def test_leaving_a_game_you_are_not_in(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER])
+    assert _leave("og_1", "u_2") == "notInGame"
+    assert _joined(dynamodb, "og_1") == [OWNER]
+
+
+def test_the_owner_cannot_leave(dynamodb):
+    _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])
+    result = lambda_handler(_event("PUT", "/open-games/leave/og_1", user=OWNER), None)
+    assert result["statusCode"] == 400
+    assert _joined(dynamodb, "og_1") == [OWNER, "u_2"]
 
 
 # --- Getting the connection to the match (T12) ---
@@ -330,8 +381,9 @@ def test_no_connection_unless_the_server_is_up(dynamodb, status):
 def test_each_player_gets_their_own_seat_once_ready(dynamodb, status):
     _put_game(dynamodb, "og_1", "u_3", ["u_3", "u_2", OWNER], player_count=3)
     _put_match(dynamodb, "og_1", status, num_players=3)
-    # Seats go in sorted order of user ID.
-    for seat, user in enumerate(sorted(["u_3", "u_2", OWNER])):
+    # Seats go in the order the players joined (not sorted order), so the
+    # owner, u_3, who joined first by creating the game, is seat 0.
+    for seat, user in enumerate(["u_3", "u_2", OWNER]):
         assert _connection("og_1", user) == {
             "status": status,
             "match_id": "og_1",
@@ -471,3 +523,23 @@ def test_my_game_includes_the_players_usernames(dynamodb):
     _put_game(dynamodb, "og_1", OWNER, [OWNER, "u_2"])  # u_2 has no user record
     _put_match(dynamodb, "og_1", "READY")
     assert _my_game(OWNER)["usernames"] == {OWNER: "tom"}
+
+
+def test_a_games_settings_reach_its_match_as_setup_data(dynamodb):
+    settings = {"playerCount": 2, "hostRole": "fox", "fast": True, "speed": 1.5}
+    body = {"game_name": "starveTheFox", "settings": json.dumps(settings)}
+    result = lambda_handler(_event("POST", "/open-games", body), None)
+    assert result["statusCode"] == 200, result["body"]
+    match = _match(dynamodb, json.loads(result["body"])["open_game_id"])
+    # playerCount is already num_players, so it's left out.
+    assert match["setup_data"] == {"M": {
+        "hostRole": {"S": "fox"},
+        "fast": {"BOOL": True},
+        "speed": {"N": "1.5"},
+    }}
+
+
+def test_a_game_with_no_settings_of_its_own_has_no_setup_data(dynamodb):
+    result = _create_ur_game()
+    match = _match(dynamodb, json.loads(result["body"])["open_game_id"])
+    assert "setup_data" not in match

@@ -18,10 +18,16 @@ let lobbyState = {
 
 // The games a player can create. name must match the game's own name, which
 // the game server (game-server/src/games.js) and the /games/<name>/ page use.
+// Each game also needs html/<name>/settings.html: the settings shown when
+// creating one (it may be empty).
 const GAMES = [
     {name: "ur", displayName: "Ur", playerCount: 2},
     {name: "starveTheFox", displayName: "Starve the Fox", playerCount: 2},
 ];
+
+// Each game's settings HTML, by game name. loadAllSettings fills it in once,
+// when the page starts, so showing a game's settings never has to wait.
+const settingsHtml = {};
 
 // How often the lobby asks whether the match can start.
 const MATCH_CHECK_INTERVAL_MS = 3000;
@@ -112,7 +118,8 @@ async function createGame() {
     const game = GAMES.find(game => game.name === gameName);
     buttonElem.disabled = true;
     try {
-        const settings = JSON.stringify({playerCount: game.playerCount});
+        // playerCount goes last, so a game's settings can't replace it.
+        const settings = JSON.stringify({...readSettings(), playerCount: game.playerCount});
         const response = await createOpenGame(game.name, settings);
         if (!response.ok) {
             errorMessageElem.textContent = `Could not create game: ${response.body?.error ?? response.status}`;
@@ -418,6 +425,50 @@ function gamePageUrl(gameName, connection) {
     return `/games/${encodeURIComponent(gameName)}/index.html#${fragment}`;
 }
 
+/**
+ * Download every game's settings HTML (html/<name>/settings.html) into
+ * settingsHtml. The downloads run at the same time. A game whose file can't be
+ * loaded gets no settings, rather than stopping the page from starting.
+ */
+async function loadAllSettings() {
+    await Promise.all(GAMES.map(async game => {
+        try {
+            // The path is relative to the page (index.html).
+            const response = await fetch(`${game.name}/settings.html`);
+            if (!response.ok) {
+                throw new Error(`status ${response.status}`);
+            }
+            settingsHtml[game.name] = await response.text();
+        } catch (exc) {
+            console.error(`Could not load the settings for ${game.name}:`, exc);
+            settingsHtml[game.name] = "";
+        }
+    }));
+}
+
+
+/**
+ * Show the settings for the game the user picked to create (from
+ * settingsHtml, so loadAllSettings must have finished).
+ */
+function fillSettingsContainer(gameName) {
+    document.getElementById("settings-container").innerHTML = settingsHtml[gameName] ?? "";
+}
+
+
+/**
+ * Read the settings the user chose for the game they're creating: every
+ * input in the settings container that has a name, as {name: value}. A
+ * checkbox gives true or false; any other input gives its value as a string.
+ */
+function readSettings() {
+    const settings = {};
+    for (const input of document.querySelectorAll("#settings-container [name]")) {
+        settings[input.name] = input.type === "checkbox" ? input.checked : input.value;
+    }
+    return settings;
+}
+
 async function startUpPage(){
     document.getElementById("login-button").addEventListener("click", logInUser);
     document.getElementById("create-account-button").addEventListener("click", signUpUser);
@@ -427,7 +478,12 @@ async function startUpPage(){
     document.getElementById("create-game-button").addEventListener("click", createGame);
     document.getElementById("create-game-name").replaceChildren(
     ...GAMES.map(game => new Option(game.displayName, game.name)));
-    const loginCheck = await checkLogin();
+    // Load the settings and check the login at the same time.
+    const [, loginCheck] = await Promise.all([loadAllSettings(), checkLogin()]);
+    document.getElementById("create-game-name").addEventListener(
+        "change", event => fillSettingsContainer(event.target.value));
+    // Show the settings for whichever game starts out selected.
+    fillSettingsContainer(document.getElementById("create-game-name").value);
     if (loginCheck.ok){
         lobbyState.currentUser = loginCheck.body.user_id;
         showHomeScreen();

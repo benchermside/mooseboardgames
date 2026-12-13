@@ -1,12 +1,9 @@
 import {Client} from 'boardgame.io/client';
-import {StarveTheFox, allSpaces, forwardConnections, isValidTarget} from './game';
+import {StarveTheFox, allSpaces, forwardConnections, isValidTarget, sideOf} from './game';
 import {SocketIO} from 'boardgame.io/multiplayer'
 import {siteMatchFromUrl, watchMatch} from '../../shared/siteMatch';
 import foxSvg from 'bundle-text:../images/fox.svg';
 import sheepSvg from 'bundle-text:../images/sheep.svg';
-
-// Each seat's side, by player ID.
-const SIDES = {"0": "fox", "1": "sheep"};
 
 /**
  * Client object for the StarveTheFox game.
@@ -94,13 +91,9 @@ class StarveTheFoxClient {
 
         const defs = `<defs><symbol id="fox">${foxSvg}</symbol><symbol id="sheep">${sheepSvg}</symbol></defs>`;
 
-        // Seats are given out by the lobby, so say which side this player is.
-        const side = SIDES[this.client.playerID];
-        const sideText = side === undefined ? "" : `You are the ${side}.`;
-
         this.rootElem.innerHTML =
             `<p class="connectionBanner" hidden></p>` +
-            `<p class="side">${sideText}</p>` +
+            `<p class="side"></p>` +  // filled in by update, once the game state arrives
             `<svg class="board" viewBox="0 0 7 7">` +
             `${defs}` +
             `${lines.join("")}` +
@@ -117,6 +110,11 @@ class StarveTheFoxClient {
         if (state === null) {
             return;
         }
+        // Which side each seat plays is in the game state (chosen from the
+        // game's settings), so say which side this player is.
+        const side = sideOf(state.G, this.client.playerID);
+        this.rootElem.querySelector(".side").textContent = side === undefined ? "" : `You are the ${side}.`;
+
         const piecesSvg = [];
         const spaces = this.rootElem.querySelectorAll(".space");
         spaces.forEach(space => {
@@ -139,18 +137,18 @@ class StarveTheFoxClient {
         this.rootElem.querySelector("#pieces").innerHTML = piecesSvg.join("");
         if (state.ctx.gameover !== undefined) {
             const gameoverElem = this.rootElem.querySelector("#gameover");
-            gameoverElem.innerText = `Game Over - ${this.winnerText(state.ctx.gameover.winner)}`;
+            gameoverElem.innerText = `Game Over - ${this.winnerText(state.G, state.ctx.gameover.winner)}`;
         }
     }
 
-    /** What to say about who won: winner is "0" (fox), "1" (sheep) or null (draw). */
-    winnerText(winner) {
+    /** What to say about who won: winner is a playerID, or null (draw). */
+    winnerText(G, winner) {
         if (winner === null || winner === undefined) {
             return "Draw";
         }
-        const sideText = winner === "0" ? "Foxes win" : "Sheep win";
+        const sideText = sideOf(G, winner) === "fox" ? "Foxes win" : "Sheep win";
         const me = this.client.playerID;
-        if (SIDES[me] === undefined) {
+        if (sideOf(G, me) === undefined) {
             return sideText;  // watching, not playing
         }
         return `${sideText}. ${winner === me ? "You win!" : "You lose."}`;
@@ -166,8 +164,9 @@ class StarveTheFoxClient {
  *
  * Without that, it's local testing with `npm run play`, against the
  * stand-alone server on port 8001:
- *   http://localhost:1235/?player=0   <-- the "fox".
- *   http://localhost:1235/?player=1   <-- the "sheep".
+ *   http://localhost:1235/?player=0
+ *   http://localhost:1235/?player=1
+ * Which of them is the fox is picked at random; the page says which.
  */
 function connectionSettings() {
     const siteMatch = siteMatchFromUrl();

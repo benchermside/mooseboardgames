@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 from db import get_connection, extract_from_type_dict, extract_from_type_list, DDB_dict_to_json, json_to_DDB_dict
 from http_utils import authenticate_request, parse_json_body, BadRequest, Unauthorized
@@ -16,6 +17,16 @@ _NOT_STARTED = {"CREATED", "LAUNCHING", "READY"}
 
 def _ok(body: dict|list) -> dict:
     return {"statusCode": 200, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body)}
+
+
+def _setup_data(settings: str) -> dict:
+    """The game's own options, from an open game's settings (a JSON string):
+    everything but playerCount, which the match record already has as
+    num_players. Decimals rather than floats, since DynamoDB takes no floats.
+    """
+    setup_data = json.loads(settings, parse_float=Decimal)
+    setup_data.pop("playerCount", None)
+    return setup_data
 
 
 def _player_count(settings: str) -> int:
@@ -107,7 +118,7 @@ def create_open_game(event: dict, path_params: dict) -> dict:
         open_game_id  (type string) (PK)
         game_name  (type enum)
         settings  (type settings)
-        joined_users (type list user_id)
+        joined_users (type list user_id, in the order they joined)
         owner_user_id (type string)
     """
     open_game = {
@@ -121,7 +132,8 @@ def create_open_game(event: dict, path_params: dict) -> dict:
     # Start the game server now, so it's ready by the time the seats fill.
     # The match ID is the open game's ID.
     player_count = _player_count(open_game["settings"])
-    if not create_match(open_game["open_game_id"], open_game["game_name"], player_count):
+    setup_data = _setup_data(open_game["settings"])
+    if not create_match(open_game["open_game_id"], open_game["game_name"], player_count, setup_data):
         return {
             "statusCode": 503,
             "headers": {"Content-Type": "application/json"},
@@ -129,9 +141,14 @@ def create_open_game(event: dict, path_params: dict) -> dict:
         }
 
     #add to database
+    item = json_to_DDB_dict({k: v for k, v in open_game.items() if k != "joined_users"})
+    # joined_users is a list, not a set, so it keeps the order players joined
+    # in: the order the lobby shows them and the order of their seats.
+    # (json_to_DDB_dict would make a list of strings a set.)
+    item["joined_users"] = {"L": [{"S": u} for u in open_game["joined_users"]]}
     response = dynamodb.put_item(
         TableName=OPEN_GAMES_TABLE_NAME,
-        Item=json_to_DDB_dict(open_game),
+        Item=item,
     )
     return _ok({"open_game_id": open_game["open_game_id"]})
 
@@ -180,51 +197,84 @@ def join_open_game(event: dict, path_params: dict) -> dict:
     if user_id in current_players:
         return _ok({"message": "alreadyInGame"})
 
-    player_count = json.loads(open_game["settings"])["playerCount"]
+    player_count = _player_count(open_game["settings"])
     if len(current_players) >= player_count:
         return _ok({"message": "gameFull"})
 
-    # TODO: this read-then-write has a race: two players can both see room in
-    #   the game and both join, overfilling it. Fix later, probably with a
-    #   ConditionExpression on size(joined_users) in the update below.
-    dynamodb.update_item(
-        TableName=OPEN_GAMES_TABLE_NAME,
-        Key={"open_game_id": {"S": target_game}},
-        UpdateExpression="ADD joined_users :uid",
-        ExpressionAttributeValues={":uid": {"SS": [user_id]}},
-    )
+    # Add the player to the end of the list. The condition re-checks, as part
+    # of the write, that they aren't in it and there's still a seat, so two
+    # players joining at once can't overfill the game or add someone twice.
+    try:
+        dynamodb.update_item(
+            TableName=OPEN_GAMES_TABLE_NAME,
+            Key={"open_game_id": {"S": target_game}},
+            UpdateExpression="SET joined_users = list_append(joined_users, :new_player)",
+            ConditionExpression=("attribute_exists(open_game_id)"
+                                 " AND NOT contains(joined_users, :uid)"
+                                 " AND size(joined_users) < :seats"),
+            ExpressionAttributeValues={
+                ":new_player": {"L": [{"S": user_id}]},
+                ":uid": {"S": user_id},
+                ":seats": {"N": str(player_count)},
+            },
+        )
+    except dynamodb.exceptions.ConditionalCheckFailedException:
+        # The game changed since we read it: deleted, filled, or the same
+        # player joined from another tab. Look again to say which.
+        response = dynamodb.get_item(
+            TableName=OPEN_GAMES_TABLE_NAME,
+            Key={"open_game_id": {"S": target_game}},
+            ProjectionExpression="joined_users",
+        )
+        item = response.get("Item")
+        if item is None:
+            raise BadRequest(f"There is no open game with id {target_game}.")
+        if user_id in DDB_dict_to_json(item)["joined_users"]:
+            return _ok({"message": "alreadyInGame"})
+        return _ok({"message": "gameFull"})
     return _ok({"message": "joined"})
+
+
+# How many times leave_open_game tries again if the list of players changes
+# between reading it and removing the player.
+_LEAVE_ATTEMPTS = 3
 
 
 def leave_open_game(event: dict, path_params: dict) -> dict:
     dynamodb = get_connection()
     user_id = authenticate_request(event)
     target_game = path_params["open_game_id"]
-    response = dynamodb.get_item(
-        TableName=OPEN_GAMES_TABLE_NAME,
-        Key={"open_game_id": {"S": target_game}},
-        ProjectionExpression="owner_user_id",
-    )
-    item = response.get("Item")
-    if item is None:
-        raise BadRequest(f"There is no open game with id {target_game}.")
-    if DDB_dict_to_json(item)["owner_user_id"] == user_id:
-        raise BadRequest("The owner cannot leave their own game, only delete it.")
-
-    try:
-        dynamodb.update_item(
+    for _ in range(_LEAVE_ATTEMPTS):
+        response = dynamodb.get_item(
             TableName=OPEN_GAMES_TABLE_NAME,
             Key={"open_game_id": {"S": target_game}},
-            UpdateExpression="DELETE joined_users :uid_set",
-            ConditionExpression="contains(joined_users, :uid)",
-            ExpressionAttributeValues={
-                ":uid_set": {"SS": [user_id]},  # DELETE needs a set
-                ":uid": {"S": user_id},         # contains() needs a scalar
-            },
+            ProjectionExpression="owner_user_id, joined_users",
         )
-    except dynamodb.exceptions.ConditionalCheckFailedException:
-        return _ok({"message": "notInGame"})
-    return _ok({"message": "left"})
+        item = response.get("Item")
+        if item is None:
+            raise BadRequest(f"There is no open game with id {target_game}.")
+        open_game = DDB_dict_to_json(item)
+        if open_game["owner_user_id"] == user_id:
+            raise BadRequest("The owner cannot leave their own game, only delete it.")
+        if user_id not in open_game["joined_users"]:
+            return _ok({"message": "notInGame"})
+
+        # A list item can only be removed by its position. The condition checks
+        # the player is still at that position, in case someone else joined or
+        # left since we read the list; if not, read it again and retry.
+        position = open_game["joined_users"].index(user_id)
+        try:
+            dynamodb.update_item(
+                TableName=OPEN_GAMES_TABLE_NAME,
+                Key={"open_game_id": {"S": target_game}},
+                UpdateExpression=f"REMOVE joined_users[{position}]",
+                ConditionExpression=f"joined_users[{position}] = :uid",
+                ExpressionAttributeValues={":uid": {"S": user_id}},
+            )
+        except dynamodb.exceptions.ConditionalCheckFailedException:
+            continue
+        return _ok({"message": "left"})
+    raise RuntimeError(f"Couldn't remove {user_id} from {target_game}: its players kept changing")
 
 
 
@@ -273,9 +323,10 @@ def get_match_connection(event: dict, path_params: dict) -> dict:
     if status not in _CONNECTABLE:
         return _ok({"status": status})
 
-    # Seats go to the players in sorted order of user ID, so every player
-    # works out the same seats without anything being stored.
-    seat = str(sorted(joined_users).index(user_id))
+    # Seats go to the players in the order they joined, so the owner (who
+    # joins by creating the game) is always seat 0. Seats are only handed out
+    # once every seat is taken, so the order can't change after that.
+    seat = str(joined_users.index(user_id))
     credentials = match["credentials"]["M"].get(seat)
     if credentials is None:
         raise RuntimeError(f"Match {open_game_id} has no seat {seat}: more players joined than it has seats")

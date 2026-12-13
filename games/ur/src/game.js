@@ -1,9 +1,10 @@
 import { INVALID_MOVE } from 'boardgame.io/dist/cjs/core.js';
 export const Ure = {
   name: "ur",
-  setup: () => (
-    { //Keeps track of the spaces in a list. 
+  setup: ({ random }) => (
+    { //Keeps track of the spaces in a list.
         board: Array(15).fill(null).map(() => ({ "0": false, "1": false })),
+        firstPlayer: random.Number() < 0.5 ? "0" : "1", // who takes the first turn, picked at random
         step: "rolling", //"rolling" or "moving"
         "0": {// Player specific information 
             dice: Array(4).fill(null), //Most recent dice results
@@ -20,6 +21,13 @@ export const Ure = {
             otherPlayer: "0",
         },
     }),
+    turn: {
+        // Start with the randomly picked player, then take turns.
+        order: {
+            first: ({ G, ctx }) => ctx.playOrder.indexOf(G.firstPlayer),
+            next: ({ ctx }) => (ctx.playOrderPos + 1) % ctx.numPlayers,
+        },
+    },
     endIf: ({ G, ctx }) => {
         const currentPlayer = ctx.currentPlayer;
         if (G[currentPlayer].finishedPieces >= 7){

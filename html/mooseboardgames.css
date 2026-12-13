@@ -116,6 +116,12 @@ button {
     margin: 0.5rem 0;
 }
 
+.settings-container {
+    display: flex;
+    flex-direction: row;
+}
+
+
 /* Starting-game lobby: title and error across the top, then players (left) and content (right). */
 #starting-game-lobby {
     display: grid;
@@ -150,4 +156,5 @@ button {
         align-self: flex-end;
         margin: 0.5rem;
     }
+
 }

@@ -13,6 +13,7 @@ import secrets
 from datetime import datetime, timezone
 
 import boto3
+from boto3.dynamodb.types import TypeSerializer
 
 from db import get_connection
 
@@ -79,8 +80,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def create_match(match_id: str, game_name: str, num_players: int) -> bool:
+def create_match(match_id: str, game_name: str, num_players: int,
+                 setup_data: dict | None = None) -> bool:
     """Write the match record and start its game server.
+
+    setup_data is the game's options (e.g. {"hostRole": "fox"}). The game
+    server passes it to the game's setup as boardgame.io setupData. Numbers in
+    it must be ints or Decimals, not floats, since DynamoDB takes no floats.
 
     Returns False if the server couldn't be started. The match is then
     ABORTED, with the reason in launch_error.
@@ -88,18 +94,18 @@ def create_match(match_id: str, game_name: str, num_players: int) -> bool:
     dynamodb = get_connection()
     credentials = {str(seat): {"S": secrets.token_urlsafe(16)} for seat in range(num_players)}
     now = _now()
-    dynamodb.put_item(
-        TableName=MATCHES_TABLE_NAME,
-        Item={
-            "match_id": {"S": match_id},
-            "status": {"S": "CREATED"},
-            "game_name": {"S": game_name},
-            "num_players": {"N": str(num_players)},
-            "credentials": {"M": credentials},
-            "created_at": {"S": now},
-            "updated_at": {"S": now},
-        },
-    )
+    item = {
+        "match_id": {"S": match_id},
+        "status": {"S": "CREATED"},
+        "game_name": {"S": game_name},
+        "num_players": {"N": str(num_players)},
+        "credentials": {"M": credentials},
+        "created_at": {"S": now},
+        "updated_at": {"S": now},
+    }
+    if setup_data:
+        item["setup_data"] = TypeSerializer().serialize(setup_data)
+    dynamodb.put_item(TableName=MATCHES_TABLE_NAME, Item=item)
 
     config = launch_config()
     if config is None:
