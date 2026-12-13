@@ -2,8 +2,6 @@ Improve the interface for creating an open game.
 Allow players to go back to the lobby as soon as the game is over.
 Make lobby refresh regularly.
 Add refresh button to the lobby.
-Make players in a game refresh regularly(might already be happening, check first)
+Make players in an open game refresh regularly(might already be happening, check first)
 When the owner deletes an open game, send the other players in its lobby back to the list of open games.
 Ask the owner to confirm before deleting an open game.
-Optionaly add either a name to the game you are creating or a list of joined users to the lobby so players what game to join
-Add starve the fox setting for the host, player joining, or random on who is the fox and who is the sheep.
