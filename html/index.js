@@ -14,6 +14,11 @@ let lobbyState = {
     selectedOpenGame: null,
     // The timer that checks whether that game's match can start, or null.
     matchCheckTimer: null,
+    // The id of the top-level screen showing (see showTopElement), or null
+    // before the first one is shown.
+    screen: null,
+    // True while a refresh of the list of open games is waiting for the API.
+    refreshing: false,
 }
 
 // The games a player can create. name must match the game's own name, which
@@ -31,6 +36,9 @@ const settingsHtml = {};
 
 // How often the lobby asks whether the match can start.
 const MATCH_CHECK_INTERVAL_MS = 3000;
+
+// How often the list of open games refreshes while it's showing.
+const OPEN_GAMES_REFRESH_INTERVAL_MS = 5000;
 
 // What to tell players waiting in a game's lobby, by match status.
 const MATCH_STATUS_MESSAGES = {
@@ -267,6 +275,7 @@ function showTopElement(elementName) {
     document.getElementById("view-games-lobby").hidden = true;
     document.getElementById("starting-game-lobby").hidden = true;
     document.getElementById(elementName).hidden = false;
+    lobbyState.screen = elementName;
 }
 
 /**
@@ -309,19 +318,54 @@ async function showHomeScreen() {
 /**
  * Show the "view games lobby" where the user views the available games and chooses one to
  * join. Fetches the current list of open games from the API and show one entry for each.
+ * While it's showing, refreshOpenGames keeps the list up to date.
  */
 async function showViewGamesLobby() {
-    const containerElem = document.getElementById("open-games");
     const response = await getOpenGames();
     if (!response.ok) {
-        containerElem.textContent = `Could not load open games: ${response.body?.error ?? response.status}`;
-        return;
+        // Show the screen anyway, with the problem in place of the list; the
+        // next refresh replaces it with the list if the API answers then.
+        document.getElementById("open-games").textContent =
+            `Could not load open games: ${response.body?.error ?? response.status}`;
+    } else {
+        showOpenGames(response.body);
     }
-    const openGames = response.body.map(withParsedSettings);
-    containerElem.replaceChildren(...openGames.map(makeOpenGameElement));
 
     // Swap the display
     showTopElement("view-games-lobby");
+}
+
+
+/** Replace the list of open games on screen with these open games from the API. */
+function showOpenGames(openGamesFromApi) {
+    const openGames = openGamesFromApi.map(withParsedSettings);
+    document.getElementById("open-games").replaceChildren(...openGames.map(makeOpenGameElement));
+}
+
+
+/**
+ * Fetch the list of open games again and show it. startUpPage runs this every
+ * OPEN_GAMES_REFRESH_INTERVAL_MS, the whole time the page is open; it does
+ * nothing unless the list is showing in a visible browser tab, and nothing if
+ * the last refresh is still waiting for the API. If the refresh fails, the
+ * last list stays on screen and the next refresh tries again.
+ */
+async function refreshOpenGames() {
+    if (lobbyState.screen !== "view-games-lobby" || document.hidden || lobbyState.refreshing) {
+        return;
+    }
+    lobbyState.refreshing = true;
+    let response = null;
+    try {
+        response = await getOpenGames();
+    } catch (exc) {
+        console.error("Could not refresh the open games:", exc);  // a network failure
+    } finally {
+        lobbyState.refreshing = false;
+    }
+    if (lobbyState.screen === "view-games-lobby" && response?.ok) {
+        showOpenGames(response.body);
+    }
 }
 
 
@@ -478,6 +522,9 @@ async function startUpPage(){
     document.getElementById("create-game-button").addEventListener("click", createGame);
     document.getElementById("create-game-name").replaceChildren(
     ...GAMES.map(game => new Option(game.displayName, game.name)));
+    // Runs for as long as the page is open; refreshOpenGames itself decides
+    // whether there's anything to do.
+    setInterval(refreshOpenGames, OPEN_GAMES_REFRESH_INTERVAL_MS);
     // Load the settings and check the login at the same time.
     const [, loginCheck] = await Promise.all([loadAllSettings(), checkLogin()]);
     document.getElementById("create-game-name").addEventListener(
