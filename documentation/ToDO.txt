@@ -4,3 +4,4 @@ Add refresh button to the lobby.
 Make players in an open game refresh regularly(might already be happening, check first)
 When the owner deletes an open game, send the other players in its lobby back to the list of open games.
 Ask the owner to confirm before deleting an open game.
+highlight possible moves in UR

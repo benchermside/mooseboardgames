@@ -12,12 +12,10 @@ let lobbyState = {
     // The open-game JSON for the game whose lobby is showing, or null while the
     // list of open games is showing.
     selectedOpenGame: null,
-    // The timer that checks whether that game's match can start, or null.
-    matchCheckTimer: null,
     // The id of the top-level screen showing (see showTopElement), or null
     // before the first one is shown.
     screen: null,
-    // True while a refresh of the list of open games is waiting for the API.
+    // True while a refresh of the lobby (see refreshLobby) is waiting for the API.
     refreshing: false,
 }
 
@@ -34,11 +32,8 @@ const GAMES = [
 // when the page starts, so showing a game's settings never has to wait.
 const settingsHtml = {};
 
-// How often the lobby asks whether the match can start.
-const MATCH_CHECK_INTERVAL_MS = 3000;
-
-// How often the list of open games refreshes while it's showing.
-const OPEN_GAMES_REFRESH_INTERVAL_MS = 5000;
+// How often the lobby screens (the list of open games, or a game's lobby) refresh.
+const LOBBY_REFRESH_INTERVAL_MS = 5000;
 
 // What to tell players waiting in a game's lobby, by match status.
 const MATCH_STATUS_MESSAGES = {
@@ -177,7 +172,6 @@ async function leaveGame() {
     }
     // "left" or "notInGame"
     errorMessageElem.textContent = "";
-    stopCheckingMatch();
     lobbyState.selectedOpenGame = null;
     showViewGamesLobby();
 }
@@ -197,7 +191,6 @@ async function deleteGame() {
         return;
     }
     errorMessageElem.textContent = "";
-    stopCheckingMatch();
     lobbyState.selectedOpenGame = null;
     showViewGamesLobby();
 }
@@ -268,7 +261,6 @@ async function logOutUser() {
 function showTopElement(elementName) {
     // Only the starting-game lobby keeps an open game selected.
     if (elementName !== "starting-game-lobby") {
-        stopCheckingMatch();
         lobbyState.selectedOpenGame = null;
     }
     document.getElementById("login-screen").hidden = true;
@@ -318,7 +310,7 @@ async function showHomeScreen() {
 /**
  * Show the "view games lobby" where the user views the available games and chooses one to
  * join. Fetches the current list of open games from the API and show one entry for each.
- * While it's showing, refreshOpenGames keeps the list up to date.
+ * While it's showing, refreshLobby keeps the list up to date.
  */
 async function showViewGamesLobby() {
     const response = await getOpenGames();
@@ -344,28 +336,61 @@ function showOpenGames(openGamesFromApi) {
 
 
 /**
- * Fetch the list of open games again and show it. startUpPage runs this every
- * OPEN_GAMES_REFRESH_INTERVAL_MS, the whole time the page is open; it does
- * nothing unless the list is showing in a visible browser tab, and nothing if
- * the last refresh is still waiting for the API. If the refresh fails, the
- * last list stays on screen and the next refresh tries again.
+ * Refresh whichever lobby screen is showing: the list of open games, or the
+ * players in the selected game's lobby and whether its match is starting.
+ * startUpPage runs this every LOBBY_REFRESH_INTERVAL_MS, the whole time
+ * the page is open; it does nothing in a hidden browser tab, on other screens,
+ * or if the last refresh is still waiting for the API. If a refresh fails,
+ * what's on screen stays and the next refresh tries again.
  */
-async function refreshOpenGames() {
-    if (lobbyState.screen !== "view-games-lobby" || document.hidden || lobbyState.refreshing) {
+async function refreshLobby() {
+    if (document.hidden || lobbyState.refreshing) {
         return;
     }
     lobbyState.refreshing = true;
-    let response = null;
     try {
-        response = await getOpenGames();
+        if (lobbyState.screen === "view-games-lobby") {
+            await refreshOpenGames();
+        } else if (lobbyState.screen === "starting-game-lobby") {
+            await refreshStartingGameLobby();
+        }
     } catch (exc) {
-        console.error("Could not refresh the open games:", exc);  // a network failure
+        console.error("Could not refresh the lobby:", exc);  // a network failure
     } finally {
         lobbyState.refreshing = false;
     }
-    if (lobbyState.screen === "view-games-lobby" && response?.ok) {
+}
+
+
+/** Fetch the list of open games again and show it, if it's still showing. */
+async function refreshOpenGames() {
+    const response = await getOpenGames();
+    if (lobbyState.screen === "view-games-lobby" && response.ok) {
         showOpenGames(response.body);
     }
+}
+
+
+/**
+ * Fetch the selected game again, show who has joined it now, and check
+ * whether its match can start (checkMatch goes to the game page once it can).
+ * If the user is no longer in that game (its owner deleted it, or its match
+ * ended), go back to the list of open games.
+ */
+async function refreshStartingGameLobby() {
+    const openGame = lobbyState.selectedOpenGame;
+    const response = await getMyGame();
+    if (lobbyState.selectedOpenGame !== openGame || !response.ok) {
+        return;  // The player left this lobby while we were asking, or an error.
+    }
+    const myGame = response.body.open_game;
+    if (myGame === null || myGame.open_game_id !== openGame.open_game_id) {
+        showViewGamesLobby();
+        return;
+    }
+    lobbyState.selectedOpenGame = withParsedSettings(myGame);
+    showLobbyPlayers(lobbyState.selectedOpenGame);
+    await checkMatch();
 }
 
 
@@ -395,8 +420,7 @@ function showStartingGameLobby(openGame) {
     const startingGameLobbyElem = document.getElementById("starting-game-lobby");
     startingGameLobbyElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
 
-    document.getElementById("player-views").replaceChildren(
-        ...playerSlots(openGame).map(makePlayerViewElement));
+    showLobbyPlayers(openGame);
 
     // The owner can't leave their own game, only delete it.
     const isOwner = openGame.owner_user_id === lobbyState.currentUser;
@@ -407,16 +431,23 @@ function showStartingGameLobby(openGame) {
     // Swap the display
     showTopElement("starting-game-lobby");
 
+    // Check right away; after this, refreshLobby checks again regularly.
     document.getElementById("match-status").textContent = "";
-    stopCheckingMatch();
     checkMatch();
+}
+
+
+/** Show the seats in the starting-game lobby for this open game. */
+function showLobbyPlayers(openGame) {
+    document.getElementById("player-views").replaceChildren(
+        ...playerSlots(openGame).map(makePlayerViewElement));
 }
 
 
 /**
  * Ask the API whether the selected game's match can start (design T12). Once
  * it can, go to the game page with this player's seat and credential.
- * Otherwise show how things stand, and ask again shortly.
+ * Otherwise show how things stand; refreshLobby asks again shortly.
  */
 async function checkMatch() {
     const openGame = lobbyState.selectedOpenGame;
@@ -441,19 +472,11 @@ async function checkMatch() {
         }
         statusElem.textContent = message;
     }
-    lobbyState.matchCheckTimer = setTimeout(checkMatch, MATCH_CHECK_INTERVAL_MS);
 }
 
 async function checkLogin() {
     return await validateLogin();
 }
-
-/** Stop asking whether a match can start. */
-function stopCheckingMatch() {
-    clearTimeout(lobbyState.matchCheckTimer);
-    lobbyState.matchCheckTimer = null;
-}
-
 
 /**
  * The game page for a match, e.g. /games/ur/index.html#match=...&player=...
@@ -522,9 +545,9 @@ async function startUpPage(){
     document.getElementById("create-game-button").addEventListener("click", createGame);
     document.getElementById("create-game-name").replaceChildren(
     ...GAMES.map(game => new Option(game.displayName, game.name)));
-    // Runs for as long as the page is open; refreshOpenGames itself decides
+    // Runs for as long as the page is open; refreshLobby itself decides
     // whether there's anything to do.
-    setInterval(refreshOpenGames, OPEN_GAMES_REFRESH_INTERVAL_MS);
+    setInterval(refreshLobby, LOBBY_REFRESH_INTERVAL_MS);
     // Load the settings and check the login at the same time.
     const [, loginCheck] = await Promise.all([loadAllSettings(), checkLogin()]);
     document.getElementById("create-game-name").addEventListener(
