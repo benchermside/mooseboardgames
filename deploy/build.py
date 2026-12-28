@@ -8,9 +8,11 @@ Installs the Lambda's third-party dependencies into lambdas/siteAPI/package/
 and the dependency packages all land at the top level, as the Lambda runtime
 expects. boto3 and its helpers are left out because the Lambda runtime
 already provides them.
+
+The same code always makes the same zip, so deploy.py can compare its hash with
+the deployed one.
 """
 import hashlib
-import os
 import re
 import shutil
 import subprocess
@@ -30,7 +32,7 @@ _RUNTIME_PROVIDED = re.compile(r"^(boto3|botocore|s3transfer|jmespath)==")
 _REQUIREMENT_LINE = re.compile(r"^[A-Za-z0-9].*==")
 
 # Files that are build bookkeeping, not deployment payload.
-_SKIP_NAMES = {".deps-hash"}
+_SKIP_NAMES = {".deps-hash", ".DS_Store", ".lock"}
 
 
 def _remove_dir(path: Path, attempts: int = 5) -> None:
@@ -71,16 +73,19 @@ def install_dependencies() -> None:
 
 
 def add_dir(zf: zipfile.ZipFile, root: Path) -> None:
-    for dirpath, _dirnames, filenames in os.walk(root):
-        for name in filenames:
-            if name in _SKIP_NAMES:
-                continue
-            full = os.path.join(dirpath, name)
-            arcname = os.path.relpath(full, root)
-            zf.write(full, arcname)
+    files = {path.relative_to(root).as_posix(): path for path in root.rglob("*") if path.is_file()}
+    for arcname, path in sorted(files.items()):
+        if path.name in _SKIP_NAMES or "__pycache__" in path.parts:
+            continue
+        # Fixed metadata in place of the file's own, so the zip is repeatable.
+        info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+        info.create_system = 3  # Unix, whatever this machine is
+        info.external_attr = 0o644 << 16
+        info.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(info, path.read_bytes())
 
 
-def main() -> None:
+def build() -> None:
     install_dependencies()
     OUTPUT_ZIP.unlink(missing_ok=True)
     with zipfile.ZipFile(OUTPUT_ZIP, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -90,4 +95,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    build()

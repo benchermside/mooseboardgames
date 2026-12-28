@@ -7,6 +7,15 @@ from decimal import Decimal
 _connection = None
 
 
+def table_name(short_name):
+    """The full name of one of this environment's tables, e.g. "user" -> "mooseboardgames-user-dev".
+
+    Terraform sets SITE_ENV on the Lambda (infra/modules/site/api.tf). Local
+    development and the tests leave it unset, and use the dev names.
+    """
+    return f"mooseboardgames-{short_name}-{os.environ.get('SITE_ENV', 'dev')}"
+
+
 def get_connection():
     """Return a boto3 DynamoDB client, creating it on first use.
 

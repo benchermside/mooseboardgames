@@ -15,9 +15,9 @@ from datetime import datetime, timezone
 import boto3
 from boto3.dynamodb.types import TypeSerializer
 
-from db import get_connection
+from db import get_connection, table_name
 
-MATCHES_TABLE_NAME = "mooseboardgames-matches-dev"
+MATCHES_TABLE_NAME = table_name("matches")
 
 _ecs = None
 

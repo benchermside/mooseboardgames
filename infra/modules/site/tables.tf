@@ -1,4 +1,4 @@
-# DynamoDB tables. Names must match the constants in lambdas/siteAPI/src and
+# DynamoDB tables. Names must match table_name() in lambdas/siteAPI/src/db.py and
 # the local tables in local/db/local_db.py.
 
 locals {

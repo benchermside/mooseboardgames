@@ -1,7 +1,7 @@
 # The game server image: one image for every game (design D8, T9).
 # Build from the repo root, so the workspace files and games/ are in context:
 #   docker buildx build --platform linux/arm64 -f game-server/Dockerfile -t <tag> .
-# (`just push-image` does this and pushes to ECR.)
+# (`just deploy-games` does this and pushes to ECR.)
 ARG BASE=node:22-alpine
 
 # Install production dependencies for the game-server workspace only.

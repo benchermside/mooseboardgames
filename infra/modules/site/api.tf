@@ -50,11 +50,10 @@ resource "aws_iam_policy" "api" {
         "dynamodb:PutItem",
         "dynamodb:UpdateItem",
       ]
-      # TODO before adding prod: narrow this to "mooseboardgames-*-${var.env}"
-      # so dev's API can't touch prod's tables.
+      # Only this environment's tables, so dev's API can't touch prod's.
       Resource = [
-        "arn:aws:dynamodb:*:${data.aws_caller_identity.current.account_id}:table/mooseboardgames-*",
-        "arn:aws:dynamodb:*:${data.aws_caller_identity.current.account_id}:table/mooseboardgames-*/index/*",
+        "arn:aws:dynamodb:*:${data.aws_caller_identity.current.account_id}:table/mooseboardgames-*-${var.env}",
+        "arn:aws:dynamodb:*:${data.aws_caller_identity.current.account_id}:table/mooseboardgames-*-${var.env}/index/*",
       ]
     }]
   })
@@ -92,18 +91,19 @@ resource "aws_lambda_function" "api" {
   # Creating an open game waits for RunTask, which usually takes under a second.
   timeout = 10
 
-  # Game-server settings for lambdas/siteAPI/src/game_launcher.py.
-  dynamic "environment" {
-    for_each = var.game_launch == null ? [] : [var.game_launch]
-    content {
-      variables = {
-        GAME_CLUSTER         = environment.value.cluster
-        GAME_TASK_DEFINITION = environment.value.task_definition
-        GAME_CONTAINER_NAME  = environment.value.container_name
-        GAME_SUBNETS         = join(",", environment.value.subnet_ids)
-        GAME_SECURITY_GROUP  = environment.value.security_group_id
-      }
-    }
+  environment {
+    variables = merge(
+      # Which environment's tables to use (table_name in lambdas/siteAPI/src/db.py).
+      { SITE_ENV = var.env },
+      # Game-server settings for lambdas/siteAPI/src/game_launcher.py.
+      var.game_launch == null ? {} : {
+        GAME_CLUSTER         = var.game_launch.cluster
+        GAME_TASK_DEFINITION = var.game_launch.task_definition
+        GAME_CONTAINER_NAME  = var.game_launch.container_name
+        GAME_SUBNETS         = join(",", var.game_launch.subnet_ids)
+        GAME_SECURITY_GROUP  = var.game_launch.security_group_id
+      },
+    )
   }
 
   filename         = data.archive_file.api_placeholder.output_path

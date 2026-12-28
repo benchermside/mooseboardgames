@@ -200,7 +200,7 @@ There is no ALB, no NAT gateway, and no provisioned capacity, so idle cost is a 
 - **T15.** Configure the client's SocketIO transport (server, path, websocket-only) from the connect URL the lobby provides. *Built:*
   - *The lobby page polls `GET /open-games/{id}/match` every 3 s while a player waits. Once the match is `READY`, it sends them to `/games/<game>/index.html#match=…&player=…&credentials=…`. The seat and credential are in the fragment, so they never reach a server or its logs.*
   - *The game page ([games/ur/src/app.js](../games/ur/src/app.js)) connects to its own host at `/m/<match>/socket.io`, websocket only. Without a match in the URL it's in local test mode (`npm run play`).*
-  - *`just deploy-site` builds each game and uploads it under `/games/<game>/`.*
+  - *`just deploy-games` builds each game and uploads it under `/games/<game>/`.*
   - *Adding a game: its boardgame.io `name` must equal its folder under `games/` (it's also the page URL, and S3 paths are case-sensitive). Register it in [game-server/src/games.js](../game-server/src/games.js), in `GAMES` in [html/index.js](../html/index.js), and in `site_games` in the Justfile. Its page connects with `siteMatchFromUrl` and `watchMatch` from [games/shared/siteMatch.js](../games/shared/siteMatch.js). Hosted now: `ur` and `starveTheFox`.*
 - **T16.** Disconnect handling and UI for the terminal statuses. *Built, in [games/shared/siteMatch.js](../games/shared/siteMatch.js) (`watchMatch`), shared by every game page; Ur shows it in a banner above the board.*
   - *Before the first connection the banner says "Connecting…", and after a drop it says "Reconnecting…". Socket.IO keeps retrying on its own.*

@@ -3,17 +3,17 @@ import re
 import secrets
 import time
 
-from db import get_connection, json_to_DDB_dict, DDB_dict_to_json
+from db import get_connection, json_to_DDB_dict, DDB_dict_to_json, table_name
 from http_utils import (parse_json_body, require_fields, authenticate_request, read_cookie_id,
                         BadRequest, Unauthorized)
 from routes.account_util import (hash_password, verify_password, create_session, delete_session,
                                  create_session_cookie, clear_session_cookie)
 from util import create_id
 
-USERS_TABLE_NAME = "mooseboardgames-user-dev"
+USERS_TABLE_NAME = table_name("user")
 # Maps username -> user_id. Keyed by username so DynamoDB can
 # enforce that no two users share a name (the user table is keyed by user_id).
-USERNAMES_TABLE_NAME = "mooseboardgames-username-dev"
+USERNAMES_TABLE_NAME = table_name("username")
 
 # Letters, digits, underscore and space; 2-20 chars; no leading/trailing space.
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_ ]{0,18}[A-Za-z0-9_]$")

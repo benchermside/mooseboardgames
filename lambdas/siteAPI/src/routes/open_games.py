@@ -1,13 +1,13 @@
 import json
 from decimal import Decimal
 
-from db import get_connection, extract_from_type_dict, extract_from_type_list, DDB_dict_to_json, json_to_DDB_dict
+from db import get_connection, extract_from_type_dict, extract_from_type_list, DDB_dict_to_json, json_to_DDB_dict, table_name
 from http_utils import authenticate_request, parse_json_body, BadRequest, Unauthorized
 from util import create_id
 from game_launcher import cancel_match, create_match, get_match, get_match_statuses
 from routes.account_lambda import USERS_TABLE_NAME
 
-OPEN_GAMES_TABLE_NAME = "mooseboardgames-open_games-dev"
+OPEN_GAMES_TABLE_NAME = table_name("open_games")
 
 # Match statuses where the game hasn't started yet, so the open game still
 # belongs in the lobby's list. Once its match is IN_PROGRESS, or over, it's

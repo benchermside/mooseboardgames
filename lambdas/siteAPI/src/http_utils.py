@@ -3,9 +3,9 @@ import base64
 import json
 import time
 
-from db import get_connection, DDB_dict_to_json
+from db import get_connection, DDB_dict_to_json, table_name
 
-SESSION_TABLE_NAME = "mooseboardgames-session-dev"
+SESSION_TABLE_NAME = table_name("session")
 
 # Name of the cookie the browser sends. Its value is a session_id,
 # e.g. "Cookie: session=s_abc123".

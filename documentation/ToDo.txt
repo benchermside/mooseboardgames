@@ -7,4 +7,3 @@
 * Add refresh button to the lobby.
 
 --- Not Prioritized ---
-* Rename the just commands for deploy
