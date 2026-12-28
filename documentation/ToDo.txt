@@ -7,3 +7,4 @@
 * Add refresh button to the lobby.
 
 --- Not Prioritized ---
+* Allow users to quit a game and return to the lobby.
