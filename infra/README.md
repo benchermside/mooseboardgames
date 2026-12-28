@@ -8,6 +8,7 @@ All of the site's AWS resources are defined here. Make changes in these files an
 | `modules/site/` | One environment: the HTML bucket and distribution, the siteAPI Lambda and its distribution, the DynamoDB tables, and DNS. |
 | `modules/game_host/` | Running one game-server task per match: the security group, ECR, ECS cluster and task definition, the matches table, and the Lambda@Edge router (code in `lambdas/router/`). The site module adds the `/m/*` route that uses them. |
 | `envs/dev/` | The dev environment (`dev.mooseboardgames.com`). |
+| `envs/prod/` | The prod environment (`mooseboardgames.com`). |
 
 ## Prerequisites
 
@@ -46,6 +47,8 @@ These all work on dev unless you name another environment, e.g. `just infra-plan
 
 In a new environment, run `infra-init`, then `infra-apply`, then `deploy`.
 
+**Don't run Terraform for two environments at the same time** from one checkout. They share the modules' `.build/` folders, so one could pick up the other's router settings.
+
 For `infra-apply`, always read the plan before typing `yes`. Look for:
 - `destroy` or `must be replaced`. These delete something. For a table, they delete its data.
 - Changes you didn't make. Someone (or something) changed that resource outside Terraform.
@@ -58,8 +61,7 @@ For `infra-apply`, always read the plan before typing `yes`. Look for:
 - **The HTML files** in the site bucket. `just deploy` uploads them.
 - **The Route 53 hosted zone and the `*.mooseboardgames.com` certificate.** They're looked up, not managed, because every environment shares them.
 - **The WAF web ACLs** attached to the distributions. They were created by the console, and Terraform only references them.
-- **Prod.** `mooseboardgames.com` was set up in the console and isn't managed here yet.
 
 ## Importing resources made in the console
 
-`envs/dev/imports.tf` adopted the dev resources that were created in the console before Terraform. After the first successful `apply`, its blocks do nothing, and the file can be deleted.
+`envs/dev/imports.tf` and `envs/prod/imports.tf` adopt the resources that were created in the console before Terraform. After an environment's first successful `apply`, the blocks in its file do nothing, and the file can be deleted.

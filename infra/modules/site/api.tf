@@ -129,6 +129,13 @@ resource "aws_lambda_function_url" "api" {
     allow_methods     = ["GET", "POST", "PUT", "DELETE"]
     allow_headers     = ["content-type"]
   }
+
+  # Creating a public function URL also adds the two permissions below, unless
+  # they're already there. Create ours first, or they fail as duplicates.
+  depends_on = [
+    aws_lambda_permission.api_url_public,
+    aws_lambda_permission.api_url_invoke,
+  ]
 }
 
 # Function URLs with auth type NONE need both of these to be publicly callable.

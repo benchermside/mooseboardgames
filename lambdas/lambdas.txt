@@ -157,7 +157,7 @@ validate login
 ==== Lambdas that are not part of the site API ====
 
 reaper
-    NAME: mooseboardgames-reaper-dev
+    NAME: mooseboardgames-reaper-dev, mooseboardgames-reaper-prod
     CODE: lambdas/reaper/lambda_function.py   (deployed by infra/modules/game_host/reaper.tf)
     TRIGGER: EventBridge schedule, every 15 minutes
     DESCRIPTION: cleans up after game servers (design T14).
@@ -171,9 +171,9 @@ reaper
         what it stopped and aborted, in its log
 
 route match connection
-    NAME: mooseboardgames-router-dev (Lambda@Edge)
+    NAME: mooseboardgames-router-dev, mooseboardgames-router-prod (Lambda@Edge)
     CODE: lambdas/router/index.mjs   (deployed by infra/modules/game_host/router.tf)
-    TRIGGER: CloudFront origin request on dev.mooseboardgames.com/m/*
+    TRIGGER: CloudFront origin request on /m/* of dev.mooseboardgames.com or mooseboardgames.com
     DESCRIPTION: sends a player's connection to the Fargate task hosting their match
         reads the match's status and origin_host; only READY and IN_PROGRESS are routed.
     INPUT:
