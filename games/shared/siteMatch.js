@@ -83,11 +83,15 @@ async function fetchMatchStatus(matchID) {
 /**
  * Watch a started boardgame.io client's connection to its match (design T16).
  *
- * While it's connected, nothing happens. Once it's been disconnected for a
- * few seconds (or never managed to connect), ask the lobby for the match's
- * status. If the match is over, stop the client, so it no longer tries to
- * reconnect, and report the outcome. Otherwise leave Socket.IO to keep
- * reconnecting, and ask again shortly.
+ * If the game finishes, its final state says so, and the match is reported
+ * over right away. A match can also end without one (abandoned, cancelled, or
+ * the server crashed). So once the client has been disconnected for a few
+ * seconds (or never managed to connect), ask the lobby for the match's status,
+ * and ask again regularly until the match is over or Socket.IO, which keeps
+ * trying, has reconnected.
+ *
+ * Once the match is over, the client is stopped, so it no longer tries to
+ * reconnect.
  *
  * onChange is called with one of:
  *   {state: "connected"}
@@ -109,6 +113,15 @@ export function watchMatch(client, matchID, onChange) {
         }
     }
 
+    /** The match ended with this terminal status: stop the client and say so. */
+    function matchOver(status) {
+        over = true;  // First, because stopping the client calls connectionChanged.
+        clearTimeout(timer);
+        timer = null;
+        client.stop();
+        report({ state: "over", status, message: TERMINAL_MESSAGES[status] });
+    }
+
     async function check() {
         timer = null;
         if (over || client.transport.isConnected) {
@@ -118,11 +131,8 @@ export function watchMatch(client, matchID, onChange) {
         if (over || client.transport.isConnected) {
             return;  // Reconnected (or stopped) while we were asking.
         }
-        const message = TERMINAL_MESSAGES[status];
-        if (message !== undefined) {
-            over = true;
-            client.stop();
-            report({ state: "over", status, message });
+        if (TERMINAL_MESSAGES[status] !== undefined) {
+            matchOver(status);
             return;
         }
         timer = setTimeout(check, RECHECK_MS);
@@ -130,6 +140,11 @@ export function watchMatch(client, matchID, onChange) {
 
     function connectionChanged() {
         if (over) {
+            return;
+        }
+        // The state is null until the client first hears from the server.
+        if (client.getState()?.ctx.gameover !== undefined) {
+            matchOver("ENDED");
             return;
         }
         if (client.transport.isConnected) {
@@ -145,7 +160,7 @@ export function watchMatch(client, matchID, onChange) {
         }
     }
 
-    // The client tells its subscribers whenever the connection comes or goes,
-    // even before it has any game state.
+    // The client tells its subscribers whenever the game state changes or the
+    // connection comes or goes, even before it has any game state.
     client.subscribe(connectionChanged);
 }
