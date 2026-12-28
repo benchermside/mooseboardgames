@@ -1,5 +1,4 @@
 -- Prioritized ---
-* Allow deploy to the production site.
 * show settings to people in lobby and once games is joined
 * highlight possible moves in UR
 * How to play section for all games.
