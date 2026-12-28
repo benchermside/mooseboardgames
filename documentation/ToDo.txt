@@ -1,5 +1,4 @@
 -- Prioritized ---
-* show settings to people in lobby and once games is joined
 * highlight possible moves in UR
 * How to play section for all games.
 * Improve the interface for creating an open game.

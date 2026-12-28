@@ -116,6 +116,11 @@ button {
     margin: 0.5rem 0;
 }
 
+/* A game's settings, as its settings.js describes them (see index.js). */
+.game-settings {
+    font-style: italic;
+}
+
 .settings-container {
     display: flex;
     flex-direction: row;
@@ -127,13 +132,19 @@ button {
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-areas:
-        "name    name"
-        "error   error"
+        "name     name"
+        "settings settings"
+        "error    error"
         "players content";
     column-gap: 1rem;
 
     .game-name {
         grid-area: name;
+        text-align: center;
+    }
+
+    .game-settings {
+        grid-area: settings;
         text-align: center;
     }
 

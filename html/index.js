@@ -21,8 +21,11 @@ let lobbyState = {
 
 // The games a player can create. name must match the game's own name, which
 // the game server (game-server/src/games.js) and the /games/<name>/ page use.
-// Each game also needs html/<name>/settings.html: the settings shown when
-// creating one (it may be empty).
+// Each game also needs, in html/<name>/:
+//   settings.html: the settings inputs shown when creating one (it may be empty).
+//   settings.js: a module exporting describeSettings(settings, {ownerName}),
+//     which returns the lines (strings) that tell players in the lobby what
+//     an open game's settings are (it may return none).
 const GAMES = [
     {name: "ur", displayName: "Ur", playerCount: 2},
     {name: "starveTheFox", displayName: "Starve the Fox", playerCount: 2},
@@ -31,6 +34,10 @@ const GAMES = [
 // Each game's settings HTML, by game name. loadAllSettings fills it in once,
 // when the page starts, so showing a game's settings never has to wait.
 const settingsHtml = {};
+
+// Each game's describeSettings function (from html/<name>/settings.js), by game
+// name. loadAllSettings fills it in alongside settingsHtml.
+const settingsDescribers = {};
 
 // How often the lobby screens (the list of open games, or a game's lobby) refresh.
 const LOBBY_REFRESH_INTERVAL_MS = 5000;
@@ -72,6 +79,39 @@ function playerSlots(openGame) {
         slots.push("not joined");
     }
     return slots;
+}
+
+
+/**
+ * The lines describing an open game's settings, from its game's settings.js.
+ * openGame needs parsed_settings. If the game's describer is missing or
+ * fails, there are none, rather than breaking the lobby.
+ */
+function settingsDescription(openGame) {
+    const describe = settingsDescribers[openGame.game_name];
+    if (describe === undefined) {
+        return [];
+    }
+    const ownerName = openGame.usernames?.[openGame.owner_user_id] ?? openGame.owner_user_id;
+    try {
+        return describe(openGame.parsed_settings, {ownerName});
+    } catch (exc) {
+        console.error(`Could not describe the settings for ${openGame.game_name}:`, exc);
+        return [];
+    }
+}
+
+
+/**
+ * Show an open game's settings in settingsElem (a .game-settings element),
+ * one line each.
+ */
+function showSettingsDescription(settingsElem, openGame) {
+    settingsElem.replaceChildren(...settingsDescription(openGame).map(line => {
+        const lineElem = document.createElement("div");
+        lineElem.textContent = line;
+        return lineElem;
+    }));
 }
 
 
@@ -405,6 +445,7 @@ function makeOpenGameElement(openGame) {
     const playerCount = openGame.parsed_settings.playerCount;
     elementElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
     elementElem.querySelector(".player-count").textContent = `${joinedCount} of ${playerCount} Players`;
+    showSettingsDescription(elementElem.querySelector(".game-settings"), openGame);
     elementElem.querySelector(".player-views").replaceChildren(
         ...playerSlots(openGame).map(makePlayerViewElement));
     elementElem.querySelector("button").addEventListener("click", () => joinGame(openGame));
@@ -419,6 +460,7 @@ function showStartingGameLobby(openGame) {
     lobbyState.selectedOpenGame = openGame;
     const startingGameLobbyElem = document.getElementById("starting-game-lobby");
     startingGameLobbyElem.querySelector(".game-name").textContent = gameDisplayName(openGame);
+    showSettingsDescription(startingGameLobbyElem.querySelector(".game-settings"), openGame);
 
     showLobbyPlayers(openGame);
 
@@ -494,23 +536,37 @@ function gamePageUrl(gameName, connection) {
 
 /**
  * Download every game's settings HTML (html/<name>/settings.html) into
- * settingsHtml. The downloads run at the same time. A game whose file can't be
- * loaded gets no settings, rather than stopping the page from starting.
+ * settingsHtml, and its settings describer (html/<name>/settings.js) into
+ * settingsDescribers. The downloads run at the same time. A game whose
+ * settings HTML can't be loaded gets no settings, and one whose describer
+ * can't be loaded shows none in the lobby, rather than stopping the page from
+ * starting.
  */
 async function loadAllSettings() {
-    await Promise.all(GAMES.map(async game => {
-        try {
-            // The path is relative to the page (index.html).
-            const response = await fetch(`${game.name}/settings.html`);
-            if (!response.ok) {
-                throw new Error(`status ${response.status}`);
+    await Promise.all(GAMES.flatMap(game => [
+        (async () => {
+            try {
+                // The path is relative to the page (index.html).
+                const response = await fetch(`${game.name}/settings.html`);
+                if (!response.ok) {
+                    throw new Error(`status ${response.status}`);
+                }
+                settingsHtml[game.name] = await response.text();
+            } catch (exc) {
+                console.error(`Could not load the settings for ${game.name}:`, exc);
+                settingsHtml[game.name] = "";
             }
-            settingsHtml[game.name] = await response.text();
-        } catch (exc) {
-            console.error(`Could not load the settings for ${game.name}:`, exc);
-            settingsHtml[game.name] = "";
-        }
-    }));
+        })(),
+        (async () => {
+            try {
+                // import() paths are relative to this script, which sits next to index.html.
+                const module = await import(`./${game.name}/settings.js`);
+                settingsDescribers[game.name] = module.describeSettings;
+            } catch (exc) {
+                console.error(`Could not load the settings describer for ${game.name}:`, exc);
+            }
+        })(),
+    ]));
 }
 
 
