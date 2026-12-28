@@ -1,4 +1,4 @@
-* Allow players to go back to the lobby as soon as the game is over.
+-- Prioritized ---
 * When the owner deletes an open game, send the other players in its lobby back to the list of open games. [NEED TO TEST]
 * Ask the owner to confirm before deleting an open game.
 * show settings to people in lobby and once games is joined
@@ -6,3 +6,6 @@
 * How to play section for all games.
 * Improve the interface for creating an open game.
 * Add refresh button to the lobby.
+
+--- Not Prioritized ---
+* Rename the just commands for deploy
