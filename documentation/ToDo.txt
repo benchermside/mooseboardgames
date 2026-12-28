@@ -1,5 +1,4 @@
 -- Prioritized ---
-* When the owner deletes an open game, send the other players in its lobby back to the list of open games. [NEED TO TEST]
 * Ask the owner to confirm before deleting an open game.
 * show settings to people in lobby and once games is joined
 * highlight possible moves in UR
